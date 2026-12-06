@@ -15,5 +15,5 @@ export default async function NutritionPage(){
   if((r.data||[]).length<500)break;if(offset===19500)failed=true;
  }
  if(!failed)for(const l of lots){const c=counts.get(l.id);if(c){l.heads=c.heads;l.average=c.known===c.heads?Math.round(c.total/c.heads*10)/10:null;}}
- return <AppShell farm={farm} active="Mais"><Link className="back-link" href="/painel/mais">← Mais</Link><Heading eyebrow="Planejamento rural · Fazenda Varela IA" title="Nutrição e alimentação"/>{failed&&<p role="status">Não foi possível consultar todos os lotes. Use a entrada manual.</p>}<NutritionPlanner lots={failed?[]:lots.filter(l=>l.heads>0)}/></AppShell>
+ return <AppShell farm={farm} active="Mais"><Link className="back-link" href="/painel/mais">← Mais</Link><Heading eyebrow="Planejamento rural · Fazenda Varela IA" title="Nutrição e alimentação"/>{failed&&<p role="status">Não foi possível consultar todos os lotes. Use a entrada manual.</p>}<div className="module-quick-actions"><Link className="module-action" href="/painel/suplementos">Cadastrar suplementos e salvar planos</Link></div><NutritionPlanner lots={failed?[]:lots.filter(l=>l.heads>0)}/></AppShell>
 }
