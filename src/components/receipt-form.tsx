@@ -2,7 +2,7 @@
 import { useState } from 'react';
 
 type Item={descricao:string;quantidade:number|null;unidade:string|null;valor:number|null;categoria:string;centro:'corte'|'leite'|'geral'};
-type Draft={fornecedor:string|null;data:string|null;vencimento:string|null;pagamento?:string;total:number|null;status:'pago'|'pendente'|'desconhecido';itens:Item[];alertas:string[]};
+type Draft={fornecedor:string|null;numero_documento?:string|null;data:string|null;vencimento:string|null;pagamento?:string;total:number|null;status:'pago'|'pendente'|'desconhecido';itens:Item[];alertas:string[]};
 type Preview={draft:Draft;hash:string;expires:number;token:string};
 const brl=(n:number)=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 async function readImage(file:File){
@@ -20,12 +20,12 @@ async function readImage(file:File){
  }finally{URL.revokeObjectURL(url)}
 }
 export function ReceiptForm(){
- const [preview,setPreview]=useState<Preview|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[confirmed,setConfirmed]=useState(false);
+ const [preview,setPreview]=useState<Preview|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[confirmed,setConfirmed]=useState(false),[duplicateWarning,setDuplicateWarning]=useState(false),[duplicateReviewed,setDuplicateReviewed]=useState(false);
  const draft=preview?.draft;
- function patch(values:Partial<Draft>){setPreview(p=>p?{...p,draft:{...p.draft,...values}}:null);setConfirmed(false)}
+ function patch(values:Partial<Draft>){setPreview(p=>p?{...p,draft:{...p.draft,...values}}:null);setConfirmed(false);setDuplicateWarning(false);setDuplicateReviewed(false)}
  function itemPatch(index:number,values:Partial<Item>){setPreview(p=>p?{...p,draft:{...p.draft,itens:p.draft.itens.map((item,i)=>i===index?{...item,...values}:item)}}:null);setConfirmed(false)}
  async function scan(file:File){
-  setBusy(true);setMessage('');setPreview(null);setConfirmed(false);
+  setBusy(true);setMessage('');setPreview(null);setConfirmed(false);setDuplicateWarning(false);setDuplicateReviewed(false);
   try{
    const image=await readImage(file),form=new FormData();form.set('foto',image);
    const response=await fetch('/api/ai/receipt',{method:'POST',body:form}),result=await response.json();
@@ -36,8 +36,8 @@ export function ReceiptForm(){
  async function save(){
   if(!preview||!confirmed||busy)return;setBusy(true);setMessage('');
   try{
-   const response=await fetch('/api/ai/receipt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...preview,confirmar:true})}),result=await response.json();
-   if(!response.ok)throw new Error(result.error||'Falha ao salvar.');
+   const response=await fetch('/api/ai/receipt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...preview,confirmar:true,duplicidadeRevisada:duplicateReviewed})}),result=await response.json();
+   if(!response.ok){if(result.revisarDuplicidade===true){setDuplicateWarning(true);setDuplicateReviewed(false);setConfirmed(false);}throw new Error(result.error||'Falha ao salvar.');}
    setPreview(null);setConfirmed(false);setMessage(result.itens+' itens registrados no financeiro, total '+brl(result.total)+'.');
   }catch(e){setMessage(e instanceof Error?e.message:'Não foi possível salvar.')}finally{setBusy(false)}
  }
@@ -49,6 +49,7 @@ export function ReceiptForm(){
  {busy&&<p role="status">Processando…</p>}{message&&<p role="status" className="app-notice">{message}</p>}
  {draft&&<fieldset disabled={busy} className="entry-form"><legend>Prévia editável — nenhum gasto salvo</legend>
  <label>Fornecedor<input value={draft.fornecedor||''} maxLength={180} onChange={e=>patch({fornecedor:e.target.value})}/></label>
+ <label>Número da nota / pedido (se impresso)<input value={draft.numero_documento||''} maxLength={80} onChange={e=>patch({numero_documento:e.target.value})}/></label>
  <label>Data da compra<input type="date" value={draft.data||''} onChange={e=>patch({data:e.target.value})}/></label>
  <label>Total da nota (R$)<input type="number" min="0.01" step="0.01" value={draft.total??''} onChange={e=>patch({total:e.target.value?Number(e.target.value):null})}/></label>
  <label>Situação<select value={draft.status} onChange={e=>patch({status:e.target.value as Draft['status'],pagamento:''})}><option value="desconhecido">Selecione</option><option value="pendente">A prazo / pendente</option><option value="pago">Pago</option></select></label>
@@ -61,7 +62,8 @@ export function ReceiptForm(){
  <div className="data-row"><strong>Total dos itens</strong><b>{brl(total/100)}</b></div>
  {!matches&&<p role="alert">A soma dos itens precisa coincidir com o total da nota.</p>}
  <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Confirmo que a compra foi realizada e revisei os dados e a classificação.</label>
- <button type="button" disabled={!complete||!matches||!confirmed||busy} onClick={save}>Confirmar e lançar no financeiro</button><button type="button" className="outline-button" onClick={()=>{setPreview(null);setConfirmed(false);setMessage('Prévia descartada. Nenhuma despesa registrada.')}}>Cancelar</button>
+ {duplicateWarning&&<label><input type="checkbox" checked={duplicateReviewed} onChange={e=>setDuplicateReviewed(e.target.checked)}/> Conferi a nota existente e confirmo que se trata de uma compra diferente.</label>}
+ <button type="button" disabled={!complete||!matches||!confirmed||busy||duplicateWarning&&!duplicateReviewed} onClick={save}>Confirmar e lançar no financeiro</button><button type="button" className="outline-button" onClick={()=>{setPreview(null);setConfirmed(false);setMessage('Prévia descartada. Nenhuma despesa registrada.')}}>Cancelar</button>
  </fieldset>}
  </section>;
 }
