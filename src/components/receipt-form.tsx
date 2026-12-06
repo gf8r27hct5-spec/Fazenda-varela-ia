@@ -1,0 +1,66 @@
+'use client';
+import { useState } from 'react';
+
+type Item={descricao:string;quantidade:number|null;unidade:string|null;valor:number|null;categoria:string;centro:'corte'|'leite'|'geral'};
+type Draft={fornecedor:string|null;data:string|null;vencimento:string|null;pagamento?:string;total:number|null;status:'pago'|'pendente'|'desconhecido';itens:Item[];alertas:string[]};
+type Preview={draft:Draft;hash:string;expires:number;token:string};
+const brl=(n:number)=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+async function readImage(file:File){
+ if(['image/jpeg','image/png','image/webp'].includes(file.type)&&file.size<=3500000)return file;
+ const bitmap=await createImageBitmap(file);
+ try{
+  const scale=Math.min(1,2200/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');
+  canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+  const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Não foi possível abrir a imagem.');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+  const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',0.86));
+  if(!blob||blob.size>3500000)throw new Error('Foto muito grande. Reduza a resolução.');
+  return new File([blob],'nota.jpg',{type:'image/jpeg'});
+ }finally{bitmap.close()}
+}
+export function ReceiptForm(){
+ const [preview,setPreview]=useState<Preview|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[confirmed,setConfirmed]=useState(false);
+ const draft=preview?.draft;
+ function patch(values:Partial<Draft>){setPreview(p=>p?{...p,draft:{...p.draft,...values}}:null);setConfirmed(false)}
+ function itemPatch(index:number,values:Partial<Item>){setPreview(p=>p?{...p,draft:{...p.draft,itens:p.draft.itens.map((item,i)=>i===index?{...item,...values}:item)}}:null);setConfirmed(false)}
+ async function scan(file:File){
+  setBusy(true);setMessage('');setPreview(null);setConfirmed(false);
+  try{
+   const image=await readImage(file),form=new FormData();form.set('foto',image);
+   const response=await fetch('/api/ai/receipt',{method:'POST',body:form}),result=await response.json();
+   if(!response.ok)throw new Error(result.error||'Falha na leitura.');
+   setPreview(result);setMessage('Confira todos os itens antes de salvar.');
+  }catch(e){setMessage(e instanceof Error?e.message:'Não foi possível abrir a foto. Use JPG ou PNG.')}finally{setBusy(false)}
+ }
+ async function save(){
+  if(!preview||!confirmed||busy)return;setBusy(true);setMessage('');
+  try{
+   const response=await fetch('/api/ai/receipt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...preview,confirmar:true})}),result=await response.json();
+   if(!response.ok)throw new Error(result.error||'Falha ao salvar.');
+   setPreview(null);setConfirmed(false);setMessage(result.itens+' itens registrados no financeiro, total '+brl(result.total)+'.');
+  }catch(e){setMessage(e instanceof Error?e.message:'Não foi possível salvar.')}finally{setBusy(false)}
+ }
+ const total=draft?.itens.reduce((a,i)=>a+Math.round((i.valor||0)*100),0)||0;
+ const matches=!!draft&&draft.total!==null&&Math.round(draft.total*100)===total&&total>0;
+ const complete=!!draft&&!!draft.fornecedor?.trim()&&!!draft.data&&draft.status!=='desconhecido'&&(draft.status!=='pago'||!!draft.pagamento)&&(draft.status!=='pendente'||!draft.pagamento)&&draft.itens.every(i=>i.descricao.trim()&&i.valor!==null&&i.valor>0);
+ return <section className="app-card"><span className="eyebrow">REGISTRO POR FOTO</span><h2>Fotografe uma nota de compra</h2><p className="section-note">A IA lê os itens e sugere centros de custo. A imagem é enviada ao serviço de IA para leitura, mas não é arquivada no aplicativo nesta versão. Você decide o que salvar.</p>
+ <div className="entry-form"><label>Tirar foto<input type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void scan(f);e.target.value=''}}/></label><label>Escolher imagem da galeria<input type="file" accept="image/*" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void scan(f);e.target.value=''}}/></label></div>
+ {busy&&<p role="status">Processando…</p>}{message&&<p role="status" className="app-notice">{message}</p>}
+ {draft&&<fieldset disabled={busy} className="entry-form"><legend>Prévia editável — nenhum gasto salvo</legend>
+ <label>Fornecedor<input value={draft.fornecedor||''} maxLength={180} onChange={e=>patch({fornecedor:e.target.value})}/></label>
+ <label>Data da compra<input type="date" value={draft.data||''} onChange={e=>patch({data:e.target.value})}/></label>
+ <label>Total da nota (R$)<input type="number" min="0.01" step="0.01" value={draft.total??''} onChange={e=>patch({total:e.target.value?Number(e.target.value):null})}/></label>
+ <label>Situação<select value={draft.status} onChange={e=>patch({status:e.target.value as Draft['status'],pagamento:''})}><option value="desconhecido">Selecione</option><option value="pendente">A prazo / pendente</option><option value="pago">Pago</option></select></label>
+ <label>Vencimento<input type="date" value={draft.vencimento||''} onChange={e=>patch({vencimento:e.target.value})}/></label>
+ {draft.status==='pago'&&<label>Data efetiva de pagamento<input type="date" value={draft.pagamento||''} onChange={e=>patch({pagamento:e.target.value})}/></label>}
+ {draft.alertas?.map((a,i)=><p key={i} className="section-note">{a}</p>)}
+ {draft.itens.map((i,n)=><section className="app-card" key={n}><h3>Item {n+1}</h3><label>Descrição<input value={i.descricao} maxLength={180} onChange={e=>itemPatch(n,{descricao:e.target.value})}/></label><label>Quantidade<input type="number" min="0" step="any" value={i.quantidade??''} onChange={e=>itemPatch(n,{quantidade:e.target.value?Number(e.target.value):null})}/></label><label>Unidade<input value={i.unidade||''} onChange={e=>itemPatch(n,{unidade:e.target.value})}/></label><label>Valor total do item (R$)<input type="number" min="0.01" step="0.01" value={i.valor??''} onChange={e=>itemPatch(n,{valor:e.target.value?Number(e.target.value):null})}/></label><label>Categoria<input value={i.categoria} onChange={e=>itemPatch(n,{categoria:e.target.value})}/></label><label>Centro de custo<select value={i.centro} onChange={e=>itemPatch(n,{centro:e.target.value as Item['centro']})}><option value="corte">Corte</option><option value="leite">Leite</option><option value="geral">Despesas gerais</option></select></label><button type="button" className="outline-button" disabled={draft.itens.length===1} onClick={()=>patch({itens:draft.itens.filter((_,k)=>k!==n)})}>Remover item</button></section>)}
+ <button type="button" className="outline-button" disabled={draft.itens.length>=40} onClick={()=>patch({itens:[...draft.itens,{descricao:'',quantidade:null,unidade:'',valor:null,categoria:'Outros',centro:'corte'}]})}>+ Adicionar item</button>
+ <h3>Distribuição dos custos</h3>{(['corte','leite','geral'] as const).map(c=><div className="data-row" key={c}><span>{c==='corte'?'Corte':c==='leite'?'Leite':'Despesas gerais'}</span><b>{brl(draft.itens.filter(i=>i.centro===c).reduce((a,i)=>a+Math.round((i.valor||0)*100),0)/100)}</b></div>)}
+ <div className="data-row"><strong>Total dos itens</strong><b>{brl(total/100)}</b></div>
+ {!matches&&<p role="alert">A soma dos itens precisa coincidir com o total da nota.</p>}
+ <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Confirmo que a compra foi realizada e revisei os dados e a classificação.</label>
+ <button type="button" disabled={!complete||!matches||!confirmed||busy} onClick={save}>Confirmar e lançar no financeiro</button><button type="button" className="outline-button" onClick={()=>{setPreview(null);setConfirmed(false);setMessage('Prévia descartada. Nenhuma despesa registrada.')}}>Cancelar</button>
+ </fieldset>}
+ </section>;
+}
