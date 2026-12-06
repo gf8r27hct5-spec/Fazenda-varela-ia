@@ -306,11 +306,11 @@ export async function createStock(form:FormData){const {db,id}=await context();c
 export async function settleReceipt(form:FormData){
  const {db,id}=await context(),note=field(form,'nota'),paid=field(form,'data_pagamento'),expected=field(form,'total_centavos');
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Belem',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- if(!/^[a-f0-9]{16}$/.test(note)||!validDate(paid)||paid>today||field(form,'confirmacao')!=='sim'||!/^\d+$/.test(expected))fail('financeiro');
+ if(!/^[a-f0-9]{16}$/.test(note)||!validDate(paid)||paid>today||field(form,'confirmacao')!=='sim'||!/^\d+$/.test(expected))return fail('financeiro');
  const {data:rows,error:readError}=await db.from('transacoes').select('id,valor,observacoes').eq('fazenda_id',id).eq('tipo','despesa').eq('origem','foto').eq('status','pendente').like('observacoes','Nota '+note+'%');
- if(readError||!rows?.length||rows.some(x=>!new RegExp('^Nota '+note+'(?: \\||$)').test(x.observacoes||''))||rows.reduce((n,x)=>n+Math.round(Number(x.valor)*100),0)!==Number(expected))fail('financeiro');
+ if(readError||!rows?.length||rows.some(x=>!new RegExp('^Nota '+note+'(?: \\||$)').test(x.observacoes||''))||rows.reduce((n,x)=>n+Math.round(Number(x.valor)*100),0)!==Number(expected))return fail('financeiro');
  const {data:updated,error}=await db.from('transacoes').update({status:'pago',data_pagamento:paid}).eq('fazenda_id',id).eq('tipo','despesa').eq('origem','foto').eq('status','pendente').in('id',rows.map(x=>x.id)).select('id');
- if(error||updated?.length!==rows.length)fail('financeiro');
+ if(error||updated?.length!==rows.length)return fail('financeiro');
  done('financeiro')
 }
 
