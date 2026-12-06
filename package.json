@@ -4,14 +4,15 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "npm run test:financeiro && npm run test:assistente && npm run test:precos && npm run test:recria && next build",
+    "build": "npm run test:financeiro && npm run test:assistente && npm run test:precos && npm run test:recria && npm run test:custo-animal && next build",
     "start": "next start",
     "lint": "eslint src next.config.ts",
     "test:receipt:integration": "node scripts/receipt-smoke.mjs",
     "test:financeiro": "node scripts/finance-planning-test.mjs",
     "test:assistente": "node scripts/finance-insights-test.mjs",
     "test:precos": "node scripts/purchase-prices-test.mjs",
-    "test:recria": "node scripts/recria-economics-test.mjs"
+    "test:recria": "node scripts/recria-economics-test.mjs",
+    "test:custo-animal": "node scripts/animal-cost-test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.6.1",
