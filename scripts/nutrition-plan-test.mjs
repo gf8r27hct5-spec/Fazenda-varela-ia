@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const src=await readFile(new URL('../src/lib/nutrition-plan.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {dietPlan,mixPlan}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const f={name:'Silagem',kind:'volumoso',freshKg:10,priceKg:0.3,dryMatter:44,proteinDM:8};
+const c={name:'Concentrado',kind:'concentrado',freshKg:2,priceKg:1.95,dryMatter:90,proteinDM:20};
+const x={heads:150,weight:300,days:90,gmd:0.8,extraDaily:1,feeds:[f,c]};
+const r=dietPlan(x),close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
+close(r.fresh,12);close(r.dm,6.2);close(r.protein,0.712);close(r.proteinPctDM,0.712/6.2*100);close(r.dmPctWeight,6.2/300*100);close(r.concentratePctWeight,2/300*100);close(r.roughagePctDM,4.4/6.2*100);close(r.dailyCost,6.9);close(r.lotDailyCost,1035);close(r.periodFeedCost,93150);close(r.periodTotalCost,106650);close(r.feedCostPerGain,8.625);close(r.totalCostPerGain,9.875);close(r.projectedGain,72);close(r.projectedFinal,372);close(r.items[0].lotKg,135000);
+assert.equal(dietPlan({...x,feeds:[{...f,priceKg:null},c]}).dailyCost,null);assert.equal(dietPlan({...x,feeds:[{...f,dryMatter:null},c]}).proteinPctDM,null);assert.equal(dietPlan({...x,feeds:[{...f,proteinDM:null},c]}).proteinPctDM,null);assert.equal(dietPlan({...x,extraDaily:null}).periodTotalCost,null);assert.equal(dietPlan({...x,gmd:null}).feedCostPerGain,null);assert.equal(dietPlan({...x,heads:0}),null);assert.equal(dietPlan({...x,gmd:0}),null);assert.equal(dietPlan({...x,feeds:[{...f,dryMatter:101}]}),null);
+const m=mixPlan([{...f,freshKg:60},{...c,freshKg:40}]);close(m.batchKg,100);close(m.totalCost,96);close(m.pricePerKg,.96);close(m.dmPct,62.4);close(m.proteinPctDM,(26.4*.08+36*.20)/62.4*100);close(m.items[0].percent,60);
+console.log('NUTRITION_PLAN_TEST: PASS (30 assertions)');
