@@ -4,9 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "if [ \"$VERCEL_ENV\" = \"preview\" ] && [ \"$VERCEL_GIT_COMMIT_REF\" = \"desenvolvimento-v2-financeiro\" ] && [ \"$VERCEL_GIT_COMMIT_MESSAGE\" = \"test(ia): executar diagnostico de imagem\" ]; then npm run test:receipt:integration; fi; next build",
     "start": "next start",
-    "lint": "eslint src next.config.ts"
+    "lint": "eslint src next.config.ts",
+    "test:receipt:integration": "node scripts/receipt-smoke.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.6.1",
