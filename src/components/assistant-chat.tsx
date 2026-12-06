@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/icons';
 type Message={role:'user'|'assistant';text:string;metric?:string;label?:string};
-const suggestions=['Quem está mais longe da meta?','Qual novilha está mais atrasada?','Compare B189 e B205','Quanto produziu o tanque este mês?','Qual despesa foi maior?','Quais itens do estoque estão baixos?'];
+const suggestions=['Quanto gastei neste mês, por atividade?','Quais despesas vencem nos próximos 7 dias?','Onde posso economizar com base nos gastos registrados?','Compare meus gastos com o mês anterior','Quanto produziu o tanque este mês?','Quais itens do estoque estão baixos?','Qual lote está mais longe da meta?'];
 export function AssistantChat({storageKey}:{storageKey:string}){
  const key=`fazenda-assistant:${storageKey}`;
  const [messages,setMessages]=useState<Message[]>([]),[text,setText]=useState(''),[busy,setBusy]=useState(false),[recording,setRecording]=useState(false),[note,setNote]=useState('');
