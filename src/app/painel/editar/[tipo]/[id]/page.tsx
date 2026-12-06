@@ -6,7 +6,7 @@ import {farmContext} from '@/lib/farm';
 
 export const dynamic='force-dynamic';
 const fields:Record<string,{name:string;label:string;type?:string;required?:boolean}[]>={
- transacoes:[{name:'descricao',label:'Descrição',required:true},{name:'categoria',label:'Categoria',required:true},{name:'valor',label:'Valor (R$)',type:'number',required:true},{name:'data_competencia',label:'Data',type:'date',required:true},{name:'status',label:'Situação',type:'status'}],
+ transacoes:[{name:'descricao',label:'Descrição',required:true},{name:'categoria',label:'Categoria',required:true},{name:'valor',label:'Valor (R$)',type:'number',required:true},{name:'data_competencia',label:'Data da compra / receita',type:'date',required:true},{name:'fornecedor_cliente',label:'Fornecedor ou cliente'},{name:'data_vencimento',label:'Vencimento',type:'date'},{name:'data_pagamento',label:'Data efetiva de pagamento / recebimento',type:'date'},{name:'status',label:'Situação',type:'status'}],
  centros_custo:[{name:'nome',label:'Nome',required:true},{name:'descricao',label:'Descrição'},{name:'ativo',label:'Situação',type:'active'}],
  pesagens:[{name:'peso_kg',label:'Peso (kg)',type:'number',required:true},{name:'data_pesagem',label:'Data',type:'date',required:true},{name:'responsavel',label:'Responsável'},{name:'observacoes',label:'Observações'}],
  producao_leite:[{name:'litros',label:'Litros',type:'number',required:true},{name:'data_producao',label:'Data',type:'date',required:true},{name:'turno',label:'Turno',type:'turno'},{name:'preco_litro',label:'Preço por litro (R$)',type:'number'},{name:'observacoes',label:'Observações'}],
