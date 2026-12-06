@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "npm run test:financeiro && npm run test:assistente && npm run test:precos && npm run test:recria && npm run test:custo-animal && npm run test:pastagens && npm run test:aquisicao && npm run test:nota && npm run test:parcelas && npm run test:conciliacao && npm run test:planejamento-rural && npm run test:destino-custos && npm run test:nutricao && npm run test:suplementacao && npm run test:desempenho-nutricional && npm run test:safras-silagem && next build",
+    "build": "npm run test:financeiro && npm run test:assistente && npm run test:precos && npm run test:recria && npm run test:custo-animal && npm run test:pastagens && npm run test:aquisicao && npm run test:nota && npm run test:parcelas && npm run test:conciliacao && npm run test:planejamento-rural && npm run test:destino-custos && npm run test:nutricao && npm run test:suplementacao && npm run test:desempenho-nutricional && npm run test:safras-silagem && npm run test:silos && next build",
     "start": "next start",
     "lint": "eslint src next.config.ts",
     "test:receipt:integration": "node scripts/receipt-smoke.mjs",
@@ -23,7 +23,8 @@
     "test:nutricao": "node scripts/nutrition-plan-test.mjs",
     "test:suplementacao": "node scripts/supplement-plan-test.mjs",
     "test:desempenho-nutricional": "node scripts/supplement-performance-test.mjs",
-    "test:safras-silagem": "node scripts/silage-harvest-test.mjs"
+    "test:safras-silagem": "node scripts/silage-harvest-test.mjs",
+    "test:silos": "node scripts/silo-capacity-test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.6.1",

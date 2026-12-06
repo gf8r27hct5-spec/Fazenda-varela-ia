@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const src=await readFile(new URL('../src/lib/silo-capacity.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {siloCapacity,siloBalance}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+assert.deepEqual(siloCapacity(30,6,1,null,600),{volume:180,kg:108000});
+assert.deepEqual(siloCapacity(null,null,null,100,650),{volume:100,kg:65000});
+assert.equal(siloCapacity(30,6,1,null,null).kg,null);
+assert.equal(siloCapacity(30,6,null,null,600).volume,null);
+assert.equal(siloCapacity(0,6,1,null,600),null);
+assert.equal(siloCapacity(30,6,1,null,1600),null);
+assert.deepEqual(siloBalance([{tipo:'saldo_inicial',quantidade_kg:10000},{tipo:'colheita',quantidade_kg:20000},{tipo:'fornecimento',quantidade_kg:2000},{tipo:'perda',quantidade_kg:500}]),{incoming:30000,feed:2000,loss:500,balance:27500});
+assert.equal(siloBalance([]).balance,0);
+assert.equal(siloBalance([{tipo:'perda',quantidade_kg:-2}]),null);
+console.log('SILO_CAPACITY_TEST: PASS (9 assertions)');
