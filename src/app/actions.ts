@@ -1,6 +1,8 @@
  'use server';
 
 import { revalidatePath } from 'next/cache';
+import { createHash } from 'node:crypto';
+import { recurringDates, recurringKey } from '@/lib/finance-planning';
 import { redirect } from 'next/navigation';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
@@ -303,6 +305,17 @@ export async function transferDairyCalfToBeef(form:FormData){
   redirect(`/animais/${calf}?salvo=transferencia`);
 }
 export async function createStock(form:FormData){const {db,id}=await context();const nome=field(form,'nome'),unit=field(form,'unidade');if(!nome||!unit||amount(form,'quantidade_atual')<0)fail('estoque');const {error}=await db.from('estoque').insert({fazenda_id:id,nome,categoria:field(form,'categoria'),unidade:unit,quantidade_atual:amount(form,'quantidade_atual'),estoque_minimo:amount(form,'estoque_minimo'),consumo_medio_dia:amount(form,'consumo_medio_dia')});if(error)fail('estoque');done('estoque')}
+export async function createRecurringExpenses(form:FormData){
+ const {db,id}=await context(),description=field(form,'descricao'),category=field(form,'categoria'),center=field(form,'centro_custo_id'),supplier=field(form,'fornecedor_cliente'),value=amount(form,'valor'),first=field(form,'primeiro_vencimento'),count=amount(form,'meses'),dates=recurringDates(first,count);
+ if(!description||description.length>180||!category||category.length>100||supplier.length>180||!Number.isFinite(value)||value<=0||value>10000000||Math.round(value*100)<=0||!dates.length||field(form,'confirmacao')!=='sim')return fail('financeiro');
+ if(center){if(!uuid(center))return fail('financeiro');const {data,error}=await db.from('centros_custo').select('id').eq('fazenda_id',id).eq('id',center).eq('ativo',true).maybeSingle();if(error||!data)return fail('financeiro');}
+ const rows=dates.map(day=>{const hash=createHash('sha256').update(id+':recorrente:'+recurringKey(description,center,day.slice(0,7))).digest('hex');return {id:hash.slice(0,8)+'-'+hash.slice(8,12)+'-4'+hash.slice(13,16)+'-a'+hash.slice(17,20)+'-'+hash.slice(20,32),fazenda_id:id,tipo:'despesa',categoria:category,descricao:description,centro_custo_id:center||null,fornecedor_cliente:supplier||null,valor:Math.round(value*100)/100,data_competencia:day.slice(0,7)+'-01',data_vencimento:day,status:'pendente',origem:'manual',observacoes:'Compromisso recorrente planejado; valor estimado a revisar antes de quitar.'};});
+ const {error}=await db.from('transacoes').insert(rows);
+ if(error?.code==='23505')redirect('/painel/financeiro?erro=recorrencia-duplicada');
+ if(error)return fail('financeiro');
+ done('financeiro')
+}
+
 export async function settleReceipt(form:FormData){
  const {db,id}=await context(),note=field(form,'nota'),paid=field(form,'data_pagamento'),expected=field(form,'total_centavos');
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Belem',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
