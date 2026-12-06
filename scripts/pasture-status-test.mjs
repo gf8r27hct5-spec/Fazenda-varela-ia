@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const source=await readFile(new URL('../src/lib/pasture-status.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {paddockStatus}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const p={id:'p',area_ha:4,descanso_meta_dias:24,ocupacao_meta_dias:2,ativo:true},h={id:'h',piquete_id:'p',lote_id:'l',entrada:'2026-12-04',saida:null,cabecas:80};
+const s=paddockStatus(p,[h],'2026-12-06');
+assert.equal(s.status,'ocupado');assert.equal(s.days,2);assert.equal(s.due,true);assert.equal(s.density,20);assert.equal(s.remaining,0);
+assert.equal(paddockStatus(p,[],'2026-12-06').status,'sem-historico');
+const closed={...h,saida:'2026-12-06'};
+assert.equal(paddockStatus(p,[closed],'2026-12-07').remaining,23);
+assert.equal(paddockStatus(p,[closed],'2026-12-30').status,'descanso-cumprido');
+assert.equal(paddockStatus(p,[closed],'2026-12-05').status,'ocupado');
+assert.equal(paddockStatus(p,[{...h,piquete_id:'other'}],'2026-12-06').status,'sem-historico');
+console.log('PASTURE_STATUS_TEST: PASS (10 assertions)');
