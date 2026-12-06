@@ -360,6 +360,15 @@ export async function createRecurringExpenses(form:FormData){
  done('financeiro')
 }
 
+export async function registerAnimalPurchase(form:FormData){
+ const {db,id}=await context(),animal=field(form,'animal_id'),status=field(form,'status'),due=field(form,'data_vencimento'),paid=field(form,'data_pagamento'),supplier=field(form,'fornecedor_cliente');
+ if(!uuid(animal))return fail('rebanho');
+ if(!['pago','pendente'].includes(status)||due&&!validDate(due)||paid&&!validDate(paid)||field(form,'confirmacao')!=='sim'||supplier.length>180)redirect('/animais/'+animal+'?erro=compra');
+ const {error}=await db.rpc('registrar_compra_animal',{p_fazenda:id,p_animal:animal,p_status:status,p_vencimento:due||null,p_pagamento:paid||null,p_fornecedor:supplier||null});
+ if(error)redirect('/animais/'+animal+'?erro=compra');
+ for(const path of ['/painel','/painel/financeiro','/painel/custo-animal','/painel/rebanho','/painel/leite','/animais/'+animal])revalidatePath(path);
+ redirect('/animais/'+animal+'?salvo=compra')
+}
 export async function settleTransaction(form:FormData){
  const {db,id}=await context(),transaction=field(form,'transacao_id'),day=field(form,'data_pagamento');
  if(!uuid(transaction)||!validDate(day)||field(form,'confirmacao')!=='sim')return fail('financeiro');
