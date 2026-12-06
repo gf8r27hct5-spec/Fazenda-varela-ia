@@ -4,7 +4,7 @@ import ts from 'typescript';
 import sharp from 'sharp';
 const source=await readFile(new URL('../src/lib/receipt-vision.ts',import.meta.url),'utf8');
 const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {receiptPayload}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const {receiptPayload,normalizeReceipt}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
 const lines=['AGROPECUARIA TESTE','ORDEM DE ENTREGA','DATA: 05/12/26','RACAO CRESCIMENTO 30KG','2 SC X 140,00 = 280,00','P.PAG: A PRAZO 30 DIAS','SUBTOTAL: 280,00','DESCONTO 10%: 28,00','TOTAL: 252,00','PAGO: 252,00','CREDIARIO: 252,00'];
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="820" height="650"><rect width="820" height="650" fill="white"/>'+lines.map((line,i)=>'<text x="40" y="'+(52+i*50)+'" font-size="30" font-family="monospace" fill="black">'+line+'</text>').join('')+'</svg>';
 const image=await sharp(Buffer.from(svg)).png().toBuffer();
@@ -17,7 +17,7 @@ for(const model of [...new Set([process.env.OPENAI_RECEIPT_MODEL||'gpt-4.1-mini'
   if(!r.ok){console.log('RECEIPT_SMOKE upstream',JSON.stringify({model,status:r.status,code:safe(b.error?.code||b.error?.type),param:safe(b.error?.param)}));if([401,429].includes(r.status))break;continue}
   const output=b.output?.flatMap(x=>x.content||[]).find(x=>x.type==='output_text')?.text;
   if(!output){console.log('RECEIPT_SMOKE no_output',model);continue}
-  const d=JSON.parse(output),pass=d.total===252&&d.status==='pendente'&&d.data==='2026-12-05'&&d.vencimento==='2027-01-04'&&d.itens?.length===1&&d.itens[0].valor===252&&d.itens[0].quantidade===2;
+  const d=normalizeReceipt(JSON.parse(output)),pass=d.total===252&&d.status==='pendente'&&d.data==='2026-12-05'&&d.vencimento==='2027-01-04'&&d.itens?.length===1&&d.itens[0].valor===252&&d.itens[0].quantidade===2;
   console.log('RECEIPT_SMOKE',JSON.stringify({model,pass,total:d.total,status:d.status,date:d.data,due:d.vencimento,items:d.itens?.length,net:d.itens?.[0]?.valor,quantity:d.itens?.[0]?.quantidade}));if(pass)break;
  }catch(e){console.log('RECEIPT_SMOKE failure',model,safe(e?.name))}
 }
