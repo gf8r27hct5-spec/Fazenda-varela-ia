@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const source=await readFile(new URL('../src/lib/recria-economics.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {saleScenario,matchedGain}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const base={heads:100,weight:350,days:60,gmd:.8,dailyCost:5,priceNow:330,priceLater:330,carcassYield:50,sellingCost:0};
+const r=saleScenario(base),close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7);
+close(r.finalWeight,398);close(r.gain,48);close(r.netNowPerHead,3850);close(r.netLaterPerHead,4378);close(r.additionalCostPerHead,300);close(r.incrementalPerHead,228);close(r.incrementalLot,22800);close(r.costPerKgGain,6.25);close(r.costPerArrobaGain,187.5);close(r.breakEvenGmd,5/11);close(r.breakEvenPrice,4150*30/398);
+assert.equal(saleScenario({...base,heads:0}),null);
+assert.equal(saleScenario({...base,gmd:NaN}),null);
+assert.equal(saleScenario({...base,days:0}).costPerKgGain,null);
+assert.equal(saleScenario({...base,sellingCost:100}).breakEvenPrice,null);
+assert.deepEqual(matchedGain([{id:'a',peso_entrada:200,valor_compra:2400,data_entrada:'2026-10-01'},{id:'b',peso_entrada:250,valor_compra:null,data_entrada:'2026-10-01'}],[{animal_id:'a',peso_kg:260,data_pesagem:'2026-11-01'},{animal_id:'a',peso_kg:255,data_pesagem:'2026-10-15'},{animal_id:'b',peso_kg:260,data_pesagem:'2026-10-01'}]),{heads:2,gain:60,known:1,purchase:2400,purchaseKnown:1});
+console.log('RECRIA_ECONOMICS_TEST: PASS (16 assertions)');
