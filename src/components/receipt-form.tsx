@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
+import { destinations,destinationLabels,type SaleDestination } from '@/lib/sale-cost-classification';
 
-type Item={descricao:string;quantidade:number|null;unidade:string|null;valor:number|null;categoria:string;centro:'corte'|'leite'|'geral'};
+type Item={descricao:string;quantidade:number|null;unidade:string|null;valor:number|null;categoria:string;centro:'corte'|'leite'|'geral';destino_custo_venda?:SaleDestination};
 type Draft={fornecedor:string|null;numero_documento?:string|null;data:string|null;vencimento:string|null;pagamento?:string;total:number|null;status:'pago'|'pendente'|'desconhecido';itens:Item[];alertas:string[]};
 type Preview={draft:Draft;hash:string;expires:number;token:string};
 const brl=(n:number)=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -30,7 +31,7 @@ export function ReceiptForm(){
    const image=await readImage(file),form=new FormData();form.set('foto',image);
    const response=await fetch('/api/ai/receipt',{method:'POST',body:form}),result=await response.json();
    if(!response.ok)throw new Error(result.error||'Falha na leitura.');
-   setPreview(result);setMessage('Confira todos os itens antes de salvar.');
+   setPreview({...result,draft:{...result.draft,itens:result.draft.itens.map((i:Item)=>({...i,destino_custo_venda:'revisar'}))}});setMessage('Confira todos os itens antes de salvar.');
   }catch(e){setMessage(e instanceof Error?e.message:'Não foi possível abrir a foto. Use JPG ou PNG.')}finally{setBusy(false)}
  }
  async function save(){
@@ -56,9 +57,10 @@ export function ReceiptForm(){
  <label>Vencimento<input type="date" value={draft.vencimento||''} onChange={e=>patch({vencimento:e.target.value})}/></label>
  {draft.status==='pago'&&<label>Data efetiva de pagamento<input type="date" value={draft.pagamento||''} onChange={e=>patch({pagamento:e.target.value})}/></label>}
  {draft.alertas?.map((a,i)=><p key={i} className="section-note">{a}</p>)}
- {draft.itens.map((i,n)=><section className="app-card" key={n}><h3>Item {n+1}</h3><label>Descrição<input value={i.descricao} maxLength={180} onChange={e=>itemPatch(n,{descricao:e.target.value})}/></label><label>Quantidade<input type="number" min="0" step="any" value={i.quantidade??''} onChange={e=>itemPatch(n,{quantidade:e.target.value?Number(e.target.value):null})}/></label><label>Unidade<input value={i.unidade||''} onChange={e=>itemPatch(n,{unidade:e.target.value})}/></label><label>Valor total do item (R$)<input type="number" min="0.01" step="0.01" value={i.valor??''} onChange={e=>itemPatch(n,{valor:e.target.value?Number(e.target.value):null})}/></label><label>Categoria<input value={i.categoria} onChange={e=>itemPatch(n,{categoria:e.target.value})}/></label><label>Centro de custo<select value={i.centro} onChange={e=>itemPatch(n,{centro:e.target.value as Item['centro']})}><option value="corte">Corte</option><option value="leite">Leite</option><option value="geral">Despesas gerais</option></select></label><button type="button" className="outline-button" disabled={draft.itens.length===1} onClick={()=>patch({itens:draft.itens.filter((_,k)=>k!==n)})}>Remover item</button></section>)}
- <button type="button" className="outline-button" disabled={draft.itens.length>=40} onClick={()=>patch({itens:[...draft.itens,{descricao:'',quantidade:null,unidade:'',valor:null,categoria:'Outros',centro:'corte'}]})}>+ Adicionar item</button>
+ {draft.itens.map((i,n)=><section className="app-card" key={n}><h3>Item {n+1}</h3><label>Descrição<input value={i.descricao} maxLength={180} onChange={e=>itemPatch(n,{descricao:e.target.value})}/></label><label>Quantidade<input type="number" min="0" step="any" value={i.quantidade??''} onChange={e=>itemPatch(n,{quantidade:e.target.value?Number(e.target.value):null})}/></label><label>Unidade<input value={i.unidade||''} onChange={e=>itemPatch(n,{unidade:e.target.value})}/></label><label>Valor total do item (R$)<input type="number" min="0.01" step="0.01" value={i.valor??''} onChange={e=>itemPatch(n,{valor:e.target.value?Number(e.target.value):null})}/></label><label>Categoria<input value={i.categoria} onChange={e=>itemPatch(n,{categoria:e.target.value})}/></label><label>Centro de custo<select value={i.centro} onChange={e=>itemPatch(n,{centro:e.target.value as Item['centro']})}><option value="corte">Corte</option><option value="leite">Leite</option><option value="geral">Despesas gerais</option></select></label><label>Destino do custo da venda<select value={i.destino_custo_venda||"revisar"} onChange={e=>itemPatch(n,{destino_custo_venda:e.target.value as SaleDestination})}>{destinations.map(k=><option key={k} value={k}>{destinationLabels[k]}</option>)}</select></label><button type="button" className="outline-button" disabled={draft.itens.length===1} onClick={()=>patch({itens:draft.itens.filter((_,k)=>k!==n)})}>Remover item</button></section>)}
+ <button type="button" className="outline-button" disabled={draft.itens.length>=40} onClick={()=>patch({itens:[...draft.itens,{descricao:'',quantidade:null,unidade:'',valor:null,categoria:'Outros',centro:'corte',destino_custo_venda:'revisar'}]})}>+ Adicionar item</button>
  <h3>Distribuição dos custos</h3>{(['corte','leite','geral'] as const).map(c=><div className="data-row" key={c}><span>{c==='corte'?'Corte':c==='leite'?'Leite':'Despesas gerais'}</span><b>{brl(draft.itens.filter(i=>i.centro===c).reduce((a,i)=>a+Math.round((i.valor||0)*100),0)/100)}</b></div>)}
+ <h3>Destino dos custos da venda</h3>{destinations.map(k=><div className="data-row" key={k}><span>{destinationLabels[k]}</span><b>{brl(draft.itens.filter(i=>(i.destino_custo_venda||"revisar")===k).reduce((a,i)=>a+Math.round((i.valor||0)*100),0)/100)}</b></div>)}
  <div className="data-row"><strong>Total dos itens</strong><b>{brl(total/100)}</b></div>
  {!matches&&<p role="alert">A soma dos itens precisa coincidir com o total da nota.</p>}
  <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Confirmo que a compra foi realizada e revisei os dados e a classificação.</label>

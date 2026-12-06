@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createHash } from 'node:crypto';
+import { parseSaleDestination } from '@/lib/sale-cost-classification';
 import { recurringDates, recurringKey } from '@/lib/finance-planning';
 import { redirect } from 'next/navigation';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
@@ -396,11 +397,12 @@ export async function settleReceipt(form:FormData){
 
 export async function createTransaction(form:FormData){
  const {db,id}=await context();const tipo=field(form,'tipo'),valor=amount(form,'valor'),descricao=field(form,'descricao'),categoria=field(form,'categoria'),day=field(form,'data_competencia'),lot=field(form,'lote_id'),center=field(form,'centro_custo_id');
+ const destination=tipo==='despesa'?parseSaleDestination(field(form,'destino_custo_venda')):'revisar';if(destination===null)return fail('registrar');
  const status=field(form,'status')||'pago',due=field(form,'data_vencimento'),paid=field(form,'data_pagamento'),supplier=field(form,'fornecedor_cliente');
  if(!['receita','despesa'].includes(tipo)||!['pago','pendente'].includes(status)||!Number.isFinite(valor)||!(valor>0)||!descricao||descricao.length>180||!categoria||!validDate(day)||due&&!validDate(due)||paid&&!validDate(paid)||status==='pendente'&&paid||supplier.length>180)fail('registrar');
  if(lot){const {data}=await db.from('lotes').select('id').eq('id',lot).eq('fazenda_id',id).maybeSingle();if(!data)fail('registrar')}
  if(center){const {data}=await db.from('centros_custo').select('id').eq('id',center).eq('fazenda_id',id).maybeSingle();if(!data)fail('registrar')}
- const {error}=await db.from('transacoes').insert({fazenda_id:id,tipo,valor,descricao,categoria,data_competencia:day,data_vencimento:due||null,data_pagamento:status==='pago'?paid||null:null,status,fornecedor_cliente:supplier||null,lote_id:lot||null,centro_custo_id:center||null,origem:'manual'});
+ const {error}=await db.from('transacoes').insert({fazenda_id:id,tipo,valor,descricao,categoria,data_competencia:day,data_vencimento:due||null,data_pagamento:status==='pago'?paid||null:null,status,fornecedor_cliente:supplier||null,lote_id:lot||null,centro_custo_id:center||null,origem:'manual',destino_custo_venda:destination});
  if(error)fail('registrar');revalidatePath('/painel/financeiro');done('registrar')
 }
 

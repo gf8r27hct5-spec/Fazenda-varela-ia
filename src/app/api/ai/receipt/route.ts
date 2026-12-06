@@ -3,6 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { receiptPayload, normalizeReceipt } from '@/lib/receipt-vision';
+import { parseSaleDestination,type SaleDestination } from '@/lib/sale-cost-classification';
 import { receiptIdentity, similarReceipt } from '@/lib/receipt-identity';
 export const runtime='nodejs';
 export const maxDuration=60;
@@ -55,8 +56,8 @@ export async function POST(req:NextRequest){
   if(check)return json({error:'Não foi possível verificar duplicidade.'},503);if(existing)return json({error:'Esta imagem já foi registrada.'},409);
   const date=String(draft.data||''),due=String(draft.vencimento||''),paid=String(draft.pagamento||''),status=String(draft.status||''),supplier=String(draft.fornecedor||'').trim();
   if(!validDate(date)||due&&!validDate(due)||paid&&!validDate(paid)||!['pago','pendente'].includes(status)||status==='pago'&&!paid||status==='pendente'&&paid||supplier.length>180||!supplier)return json({error:'Confira fornecedor, datas e situação do pagamento.'},400);
-  const items=draft.itens.map((item:Record<string,unknown>)=>({descricao:String(item.descricao||'').trim(),categoria:String(item.categoria||'Outros').trim(),centro:String(item.centro||''),valor:cents(item.valor),quantidade:item.quantidade,unidade:String(item.unidade||'').slice(0,40)}));
-  if(items.some((i:{descricao:string;categoria:string;centro:string;valor:number})=>!i.descricao||i.descricao.length>180||!i.categoria||i.categoria.length>100||!Object.hasOwn(centerNames,i.centro)||!i.valor)||items.reduce((a:number,i:{valor:number})=>a+i.valor,0)!==cents(draft.total))return json({error:'Revise os itens e faça a soma coincidir com o total da nota.'},422);
+  const items=draft.itens.map((item:Record<string,unknown>)=>({descricao:String(item.descricao||'').trim(),categoria:String(item.categoria||'Outros').trim(),centro:String(item.centro||''),valor:cents(item.valor),destino:parseSaleDestination(item.destino_custo_venda),quantidade:item.quantidade,unidade:String(item.unidade||'').slice(0,40)}));
+  if(items.some((i:{descricao:string;categoria:string;centro:string;valor:number;destino:SaleDestination|null})=>i.destino===null||!i.descricao||i.descricao.length>180||!i.categoria||i.categoria.length>100||!Object.hasOwn(centerNames,i.centro)||!i.valor)||items.reduce((a:number,i:{valor:number})=>a+i.valor,0)!==cents(draft.total))return json({error:'Revise os itens e faça a soma coincidir com o total da nota.'},422);
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Belem',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   if(date>today||paid&&paid>today||due&&due<date)return json({error:'Confira as datas: compra e pagamento não podem estar no futuro; vencimento não pode anteceder a compra.'},422);
   const identity=receiptIdentity(supplier,date,draft.numero_documento);
@@ -78,7 +79,7 @@ export async function POST(req:NextRequest){
    const {data:created}=await db.from('centros_custo').select('id').eq('fazenda_id',farm.id).eq('id',id).eq('ativo',true).maybeSingle();
    if(!created)return json({error:'Centro arquivado. Revise o cadastro.'},409);ids[key]=id;
   }
-  const rows=items.map((i:{descricao:string;categoria:string;centro:Center;valor:number;quantidade:unknown;unidade:string},n:number)=>({id:uuid(farm.id+':foto:'+hash+':'+n),fazenda_id:farm.id,tipo:'despesa',descricao:i.descricao,categoria:i.categoria,valor:i.valor/100,centro_custo_id:ids[i.centro],data_competencia:date,data_vencimento:due||null,data_pagamento:paid||null,status,fornecedor_cliente:supplier,origem:'foto',nota_identidade:n===0?identity:null,observacoes:'Nota '+hash.slice(0,16)+(typeof i.quantidade==='number'&&Number.isFinite(i.quantidade)?' | '+i.quantidade+' '+i.unidade:'')}));
+  const rows=items.map((i:{descricao:string;categoria:string;centro:Center;valor:number;quantidade:unknown;unidade:string;destino:SaleDestination},n:number)=>({id:uuid(farm.id+':foto:'+hash+':'+n),fazenda_id:farm.id,tipo:'despesa',descricao:i.descricao,categoria:i.categoria,valor:i.valor/100,centro_custo_id:ids[i.centro],data_competencia:date,data_vencimento:due||null,data_pagamento:paid||null,status,fornecedor_cliente:supplier,origem:'foto',destino_custo_venda:i.destino,nota_identidade:n===0?identity:null,observacoes:'Nota '+hash.slice(0,16)+(typeof i.quantidade==='number'&&Number.isFinite(i.quantidade)?' | '+i.quantidade+' '+i.unidade:'')}));
   const {error}=await db.from('transacoes').insert(rows);
   if(error)return json({error:error.code==='23505'?'Esta imagem ou identidade de nota já foi registrada.':'Não foi possível salvar os itens.'},409);
   revalidatePath('/painel');revalidatePath('/painel/financeiro');revalidatePath('/painel/registrar');

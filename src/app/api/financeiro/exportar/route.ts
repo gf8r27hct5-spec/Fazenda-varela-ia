@@ -14,12 +14,12 @@ export async function GET(request:NextRequest){
  if(ce)return NextResponse.json({error:'Não foi possível carregar os centros.'},{status:503});
  const names=new Map((centers||[]).map(c=>[c.id,c.nome]));
  if(center!=='geral'&&center!=='sem-centro'&&!names.has(center))return NextResponse.json({error:'Centro inválido.'},{status:400});
- const csv=[['Competência','Tipo','Categoria','Descrição','Centro de custo','Fornecedor/cliente','Valor (R$)','Situação','Vencimento','Pagamento','Origem'].map(safe).join(';')];
+ const csv=[['Competência','Tipo','Categoria','Descrição','Centro de custo','Fornecedor/cliente','Valor (R$)','Situação','Vencimento','Pagamento','Origem','Destino do custo da venda'].map(safe).join(';')];
  for(let offset=0;;offset+=500){
-  const {data,error}=await db.from('transacoes').select('id,data_competencia,tipo,categoria,descricao,centro_custo_id,fornecedor_cliente,valor,status,data_vencimento,data_pagamento,origem').eq('fazenda_id',farm.id).neq('status','cancelado').gte('data_competencia',start).lt('data_competencia',end).order('data_competencia').order('id').range(offset,offset+499);
+  const {data,error}=await db.from('transacoes').select('id,data_competencia,tipo,categoria,descricao,centro_custo_id,fornecedor_cliente,valor,status,data_vencimento,data_pagamento,origem,destino_custo_venda,aquisicao_animal').eq('fazenda_id',farm.id).neq('status','cancelado').gte('data_competencia',start).lt('data_competencia',end).order('data_competencia').order('id').range(offset,offset+499);
   if(error)return NextResponse.json({error:'Não foi possível exportar os registros.'},{status:503});
   for(const row of data||[]){if(center!=='geral'&&(center==='sem-centro'?names.has(row.centro_custo_id):row.centro_custo_id!==center))continue;
-   csv.push([row.data_competencia,row.tipo,row.categoria,row.descricao,names.get(row.centro_custo_id)||'Sem centro identificado',row.fornecedor_cliente,Number(row.valor).toFixed(2).replace('.',','),row.status,row.data_vencimento,row.data_pagamento,row.origem].map(safe).join(';'));
+   csv.push([row.data_competencia,row.tipo,row.categoria,row.descricao,names.get(row.centro_custo_id)||'Sem centro identificado',row.fornecedor_cliente,Number(row.valor).toFixed(2).replace('.',','),row.status,row.data_vencimento,row.data_pagamento,row.origem,row.tipo!=='despesa'?'':row.aquisicao_animal||row.origem==='saida'?'Custo direto de aquisição/saída':row.destino_custo_venda].map(safe).join(';'));
   }
   if(!data||data.length<500)break;
  }
