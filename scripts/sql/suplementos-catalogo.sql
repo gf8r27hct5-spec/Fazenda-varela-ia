@@ -59,7 +59,7 @@ begin
  select * into s from public.suplementos where id=new.suplemento_id and fazenda_id=new.fazenda_id and ativo;
  if not found then raise exception 'Suplemento indisponível'; end if;
  if s.unidade_dose='pct' and new.peso_referencia is null then raise exception 'Informe peso de referência'; end if;
- new.produto_snapshot:=jsonb_build_object('nome',s.nome,'marca',s.marca,'estrategia',s.estrategia,'tipo_suplemento',s.tipo_suplemento,'estacao',s.estacao,'unidade_dose',s.unidade_dose,'dose',s.dose,'peso_saco',s.peso_saco,'preco_saco',s.preco_saco,'ms_pct',s.ms_pct,'pb_ms_pct',s.pb_ms_pct);
+ new.produto_snapshot:=jsonb_build_object('nome',s.nome,'marca',s.marca,'estrategia',s.estrategia,'tipo_suplemento',s.tipo_suplemento,'estacao',s.estacao,'unidade_dose',s.unidade_dose,'dose',s.dose,'peso_saco',s.peso_saco,'preco_saco',s.preco_saco,'ms_pct',s.ms_pct,'pb_ms_pct',s.pb_ms_pct,'estoque_id',s.estoque_id);
  return new;
 end; $$;
 create trigger snapshot_suplementacao before insert on public.planos_suplementacao for each row execute function private.snapshot_suplementacao();
