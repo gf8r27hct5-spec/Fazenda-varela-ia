@@ -369,6 +369,13 @@ export async function registerAnimalPurchase(form:FormData){
  for(const path of ['/painel','/painel/financeiro','/painel/custo-animal','/painel/rebanho','/painel/leite','/animais/'+animal])revalidatePath(path);
  redirect('/animais/'+animal+'?salvo=compra')
 }
+export async function cancelCommitment(form:FormData){
+ const {db,id}=await context(),transaction=field(form,'transacao_id'),reason=field(form,'motivo');
+ if(!uuid(transaction)||reason.length<5||reason.length>300||field(form,'confirmacao')!=='sim')return fail('financeiro');
+ const {error}=await db.rpc('cancelar_compromisso_gerencial',{p_fazenda:id,p_transacao:transaction,p_motivo:reason});
+ if(error)return fail('financeiro');
+ revalidatePath('/painel/auditoria');revalidatePath('/painel/custo-animal');done('financeiro')
+}
 export async function settleTransaction(form:FormData){
  const {db,id}=await context(),transaction=field(form,'transacao_id'),day=field(form,'data_pagamento');
  if(!uuid(transaction)||!validDate(day)||field(form,'confirmacao')!=='sim')return fail('financeiro');
