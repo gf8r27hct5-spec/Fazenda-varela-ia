@@ -312,7 +312,11 @@ export async function receiveStockPurchase(form:FormData){
  done('estoque')
 }
 
-export async function createStock(form:FormData){const {db,id}=await context();const nome=field(form,'nome'),unit=field(form,'unidade');if(!nome||!unit||amount(form,'quantidade_atual')<0)fail('estoque');const {error}=await db.from('estoque').insert({fazenda_id:id,nome,categoria:field(form,'categoria'),unidade:unit,quantidade_atual:amount(form,'quantidade_atual'),estoque_minimo:amount(form,'estoque_minimo'),consumo_medio_dia:amount(form,'consumo_medio_dia')});if(error)fail('estoque');done('estoque')}
+export async function createStock(form:FormData){
+ const {db,id}=await context(),nome=field(form,'nome'),unit=field(form,'unidade'),qty=amount(form,'quantidade_atual'),cost=amount(form,'custo_medio'),minimum=amount(form,'estoque_minimo'),consumption=amount(form,'consumo_medio_dia');
+ if(!nome||nome.length>180||!unit||unit.length>40||[qty,cost,minimum,consumption].some(n=>!Number.isFinite(n)||n<0||n>100000000))return fail('estoque');
+ const {error}=await db.from('estoque').insert({fazenda_id:id,nome,categoria:field(form,'categoria'),unidade:unit,quantidade_atual:qty,custo_medio:cost,estoque_minimo:minimum,consumo_medio_dia:consumption});if(error)return fail('estoque');done('estoque')
+}
 export async function createRecurringExpenses(form:FormData){
  const {db,id}=await context(),description=field(form,'descricao'),category=field(form,'categoria'),center=field(form,'centro_custo_id'),supplier=field(form,'fornecedor_cliente'),value=amount(form,'valor'),first=field(form,'primeiro_vencimento'),count=amount(form,'meses'),dates=recurringDates(first,count);
  if(!description||description.length>180||!category||category.length>100||supplier.length>180||!Number.isFinite(value)||value<=0||value>10000000||Math.round(value*100)<=0||!dates.length||field(form,'confirmacao')!=='sim')return fail('financeiro');
@@ -548,7 +552,9 @@ export async function editFarmRecord(form:FormData){
   }else if(table==='estoque'){
     const name=field(form,'nome'),unit=field(form,'unidade'),quantity=numeric('quantidade_atual'),minimum=numeric('estoque_minimo'),consumption=numeric('consumo_medio_dia');
     if(!name||!unit||[quantity,minimum,consumption].some(v=>v===null)&&['quantidade_atual','estoque_minimo','consumo_medio_dia'].some(key=>field(form,key)&&numeric(key)===null))redirect('/painel/estoque?erro=1');
-    changes={nome:name,unidade:unit,categoria:field(form,'categoria')||null,quantidade_atual:quantity??0,estoque_minimo:minimum,consumo_medio_dia:consumption,ativo:field(form,'ativo')==='sim'};
+    const cost=form.has('custo_medio')?numeric('custo_medio'):Number(record.custo_medio||0);
+    if(field(form,'custo_medio')&&cost===null||cost!==null&&cost>100000000)redirect('/painel/estoque?erro=1');
+    changes={nome:name,unidade:unit,categoria:field(form,'categoria')||null,quantidade_atual:quantity??0,custo_medio:cost??0,estoque_minimo:minimum,consumo_medio_dia:consumption,ativo:field(form,'ativo')==='sim'};
   }else if(table==='centros_custo'){
     const name=field(form,'nome');if(!name||name.length>120)redirect('/painel/financeiro?erro=1');
     changes={nome:name,descricao:field(form,'descricao')||null,ativo:field(form,'ativo')==='sim'};
