@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const source=await readFile(new URL('../src/lib/finance-planning.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {recurringDates,recurringKey,forecastObligations}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+assert.deepEqual(recurringDates('2026-12-31',4),['2026-12-31','2027-01-31','2027-02-28','2027-03-31']);
+assert.deepEqual(recurringDates('2028-01-31',3),['2028-01-31','2028-02-29','2028-03-31']);
+assert.deepEqual(recurringDates('2027-02-30',2),[]);
+assert.deepEqual(recurringDates('2026-12-01',13),[]);
+assert.equal(recurringKey('  SALÁRIO   Mensal ','','2026-12'),recurringKey('salario mensal','','2026-12'));
+assert.notEqual(recurringKey('salario','corte','2026-12'),recurringKey('salario','leite','2026-12'));
+const rows=[{tipo:'despesa',status:'pendente',valor:252,data_vencimento:'2027-01-04'},{tipo:'despesa',status:'pendente',valor:2200,data_vencimento:'2027-01-31'},{tipo:'receita',status:'pendente',valor:1000,data_vencimento:'2027-01-15'},{tipo:'despesa',status:'pago',valor:1000,data_vencimento:'2027-01-15'},{tipo:'despesa',status:'cancelado',valor:500,data_vencimento:'2027-01-15'},{tipo:'despesa',status:'pendente',valor:10,data_vencimento:null}];
+assert.deepEqual(forecastObligations(rows,'2026-12',2),[{month:'2026-12',pay:0,receive:0,net:0},{month:'2027-01',pay:245200,receive:100000,net:-145200}]);
+console.log('FINANCE_PLANNING_TEST: PASS (7 assertions)');
