@@ -312,6 +312,23 @@ export async function receiveStockPurchase(form:FormData){
  done('estoque')
 }
 
+export async function saveEmployee(form:FormData){
+ const {db,id}=await context(),employee=field(form,'funcionario_id'),name=field(form,'nome'),role=field(form,'funcao'),kind=field(form,'vinculo'),start=field(form,'inicio'),center=field(form,'centro_custo_id');
+ const values=['remuneracao_mensal','encargos_estimados','beneficios_estimados','provisoes_estimadas'].map(k=>amount(form,k));
+ if(!name||name.length>120||!role||role.length>100||!['clt','prestador','diarista','outro'].includes(kind)||!validDate(start)||employee&&!uuid(employee)||values.some(v=>!Number.isFinite(v)||v<0||v>10000000||Math.abs(Math.round(v*100)-v*100)>0.00001))return fail('funcionarios');
+ if(center){if(!uuid(center))return fail('funcionarios');const {data,error}=await db.from('centros_custo').select('id').eq('fazenda_id',id).eq('id',center).eq('ativo',true).maybeSingle();if(error||!data)return fail('funcionarios');}
+ const record={nome:name,funcao:role,vinculo:kind,inicio:start,centro_custo_id:center||null,remuneracao_mensal:values[0],encargos_estimados:values[1],beneficios_estimados:values[2],provisoes_estimadas:values[3],ativo:field(form,'ativo')!=='nao'};
+ const result=employee?await db.from('funcionarios').update(record).eq('fazenda_id',id).eq('id',employee).select('id').single():await db.from('funcionarios').insert({...record,fazenda_id:id}).select('id').single();
+ if(result.error||!result.data)return fail('funcionarios');done('funcionarios')
+}
+export async function createEmployeeCommitment(form:FormData){
+ const {db,id}=await context(),employee=field(form,'funcionario_id'),month=field(form,'competencia'),kind=field(form,'folha_tipo'),value=amount(form,'valor'),due=field(form,'vencimento');
+ if(!uuid(employee)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!['remuneracao','encargos','beneficios'].includes(kind)||!Number.isFinite(value)||value<=0||value>10000000||Math.abs(Math.round(value*100)-value*100)>0.00001||!validDate(due)||field(form,'confirmacao')!=='sim')return fail('funcionarios');
+ const {error}=await db.rpc('gerar_compromisso_funcionario',{p_fazenda:id,p_funcionario:employee,p_competencia:month+'-01',p_tipo:kind,p_valor:value,p_vencimento:due});
+ if(error){if(error.code==='23505'||error.message.includes('já registrado'))redirect('/painel/funcionarios?erro=duplicado');return fail('funcionarios');}
+ revalidatePath('/painel/financeiro');done('funcionarios')
+}
+
 export async function createStock(form:FormData){
  const {db,id}=await context(),nome=field(form,'nome'),unit=field(form,'unidade'),qty=amount(form,'quantidade_atual'),cost=amount(form,'custo_medio'),minimum=amount(form,'estoque_minimo'),consumption=amount(form,'consumo_medio_dia');
  if(!nome||nome.length>180||!unit||unit.length>40||[qty,cost,minimum,consumption].some(n=>!Number.isFinite(n)||n<0||n>100000000))return fail('estoque');
