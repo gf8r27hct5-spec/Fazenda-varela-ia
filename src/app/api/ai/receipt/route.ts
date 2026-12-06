@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
-import { receiptPayload } from '@/lib/receipt-vision';
+import { receiptPayload, normalizeReceipt } from '@/lib/receipt-vision';
 export const runtime='nodejs';
 export const maxDuration=60;
 const json=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -42,7 +42,7 @@ export async function POST(req:NextRequest){
    }
    const response=await upstream.json();const output=response.output?.flatMap((x:{content?:{type:string;text?:string}[]})=>x.content||[]).find((x:{type:string})=>x.type==='output_text')?.text;
    if(!output)return json({error:'Foto sem leitura suficiente. Tire outra foto.'},422);
-   const draft=JSON.parse(output);if(!Array.isArray(draft.itens)||!draft.itens.length||draft.itens.length>40)return json({error:'Não foi possível extrair de 1 a 40 itens. Use o registro manual.'},422);
+   const draft=normalizeReceipt(JSON.parse(output));if(!Array.isArray(draft.itens)||!draft.itens.length||draft.itens.length>40)return json({error:'Não foi possível extrair de 1 a 40 itens. Use o registro manual.'},422);
    const expires=now+1800000;
    return json({draft,hash,expires,token:signature(farm.id,user.id,hash,expires)});
   }
