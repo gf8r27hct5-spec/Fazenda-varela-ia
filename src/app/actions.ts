@@ -303,7 +303,15 @@ export async function transferDairyCalfToBeef(form:FormData){
   redirect(`/animais/${calf}?salvo=transferencia`);
 }
 export async function createStock(form:FormData){const {db,id}=await context();const nome=field(form,'nome'),unit=field(form,'unidade');if(!nome||!unit||amount(form,'quantidade_atual')<0)fail('estoque');const {error}=await db.from('estoque').insert({fazenda_id:id,nome,categoria:field(form,'categoria'),unidade:unit,quantidade_atual:amount(form,'quantidade_atual'),estoque_minimo:amount(form,'estoque_minimo'),consumo_medio_dia:amount(form,'consumo_medio_dia')});if(error)fail('estoque');done('estoque')}
-export async function createTransaction(form:FormData){const {db,id}=await context();const tipo=field(form,'tipo'),valor=amount(form,'valor'),descricao=field(form,'descricao'),categoria=field(form,'categoria'),day=field(form,'data_competencia'),lot=field(form,'lote_id'),center=field(form,'centro_custo_id');if(!['receita','despesa'].includes(tipo)||!(valor>0)||!descricao||!categoria||!/^\d{4}-\d{2}-\d{2}$/.test(day))fail('registrar');if(lot){const {data}=await db.from('lotes').select('id').eq('id',lot).eq('fazenda_id',id).maybeSingle();if(!data)fail('registrar')}if(center){const {data}=await db.from('centros_custo').select('id').eq('id',center).eq('fazenda_id',id).maybeSingle();if(!data)fail('registrar')}const {error}=await db.from('transacoes').insert({fazenda_id:id,tipo,valor,descricao,categoria,data_competencia:day,status:field(form,'status')==='pendente'?'pendente':'pago',lote_id:lot||null,centro_custo_id:center||null,origem:'manual'});if(error)fail('registrar');revalidatePath('/painel/financeiro');done('registrar')}
+export async function createTransaction(form:FormData){
+ const {db,id}=await context();const tipo=field(form,'tipo'),valor=amount(form,'valor'),descricao=field(form,'descricao'),categoria=field(form,'categoria'),day=field(form,'data_competencia'),lot=field(form,'lote_id'),center=field(form,'centro_custo_id');
+ const status=field(form,'status')||'pago',due=field(form,'data_vencimento'),paid=field(form,'data_pagamento'),supplier=field(form,'fornecedor_cliente');
+ if(!['receita','despesa'].includes(tipo)||!['pago','pendente'].includes(status)||!Number.isFinite(valor)||!(valor>0)||!descricao||descricao.length>180||!categoria||!validDate(day)||due&&!validDate(due)||paid&&!validDate(paid)||status==='pendente'&&paid||supplier.length>180)fail('registrar');
+ if(lot){const {data}=await db.from('lotes').select('id').eq('id',lot).eq('fazenda_id',id).maybeSingle();if(!data)fail('registrar')}
+ if(center){const {data}=await db.from('centros_custo').select('id').eq('id',center).eq('fazenda_id',id).maybeSingle();if(!data)fail('registrar')}
+ const {error}=await db.from('transacoes').insert({fazenda_id:id,tipo,valor,descricao,categoria,data_competencia:day,data_vencimento:due||null,data_pagamento:status==='pago'?paid||null:null,status,fornecedor_cliente:supplier||null,lote_id:lot||null,centro_custo_id:center||null,origem:'manual'});
+ if(error)fail('registrar');revalidatePath('/painel/financeiro');done('registrar')
+}
 
 const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const dayOrNull = (value: string) => value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
@@ -490,7 +498,9 @@ export async function editFarmRecord(form:FormData){
   if(table==='transacoes'){
     const amount=numeric('valor',true),date=dated('data_competencia'),description=field(form,'descricao');
     if(amount===null||!date||!description||description.length>180)redirect(`/painel/${route[table]}?erro=1`);
-    changes={valor:amount,data_competencia:date,descricao:description,categoria:field(form,'categoria')||'Outros',status:field(form,'status')==='pendente'?'pendente':'pago'};
+    const status=field(form,'status'),due=form.has('data_vencimento')?field(form,'data_vencimento'):String(record.data_vencimento||''),paid=form.has('data_pagamento')?field(form,'data_pagamento'):String(record.data_pagamento||''),supplier=form.has('fornecedor_cliente')?field(form,'fornecedor_cliente'):String(record.fornecedor_cliente||'');
+    if(!['pago','pendente'].includes(status)||due&&!validDate(due)||paid&&!validDate(paid)||status==='pendente'&&paid||supplier.length>180||!validDate(date))redirect('/painel/financeiro?erro=1');
+    changes={valor:amount,data_competencia:date,descricao:description,categoria:field(form,'categoria')||'Outros',status,data_vencimento:due||null,data_pagamento:status==='pago'?paid||null:null,fornecedor_cliente:supplier||null};
   }else if(table==='producao_leite'){
     const liters=numeric('litros',true),date=dated('data_producao'),turn=field(form,'turno'),price=numeric('preco_litro');
     if(liters===null||!date||price===null&&field(form,'preco_litro')||!['','manha','tarde','noite','total_dia'].includes(turn))redirect('/painel/leite?erro=1');
