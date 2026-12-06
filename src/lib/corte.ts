@@ -49,10 +49,10 @@ export function healthAlerts(rows: Health[]) {
     ongoing:rows.filter(x=>x.tipo==='medicamento' && x.data_manejo<=today && x.data_fim && x.data_fim>=today),
     withdrawal:rows.filter(x=>x.data_fim_carencia && x.data_manejo<=today && x.data_fim_carencia>=today)};
 }
-export function exitEconomics(animal: Animal, exit: Exit, costs: {tipo: string;valor: number;origem?: string | null}[]) {
+export function exitEconomics(animal: Animal, exit: Exit, costs: {tipo: string;valor: number;origem?: string | null; status?:string|null; aquisicao_animal?:boolean|null}[]) {
   const initial=n(animal.peso_entrada), final=n(exit.peso_final), gain=initial!=null&&final!=null?final-initial:null;
   const days=daysBetween(animal.data_entrada,exit.data_saida);
-  const linked=costs.filter(x=>x.tipo==='despesa' && x.origem!=='saida').reduce((s,x)=>s+Number(x.valor),0);
+  const linked=costs.filter(x=>x.tipo==='despesa' && x.origem!=='saida' && x.status!=='cancelado' && !x.aquisicao_animal).reduce((s,x)=>s+Number(x.valor),0);
   const purchase=n(animal.valor_compra), total=purchase!=null ? purchase+linked+Number(exit.frete)+Number(exit.outras_despesas) : null;
   const revenue=Number(exit.valor_venda), profit=total!=null ? revenue-total : null;
   return {initial,final,gain,days,gmd:gain!=null&&days&&days>0?gain/days:null,purchase,linked,total,
