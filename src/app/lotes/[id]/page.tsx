@@ -7,6 +7,8 @@ import { LotActions } from '@/components/management-actions';
 import { lotRelations } from '@/lib/related-records';
 import { exitEconomics, healthAlerts, lotWeights, daysBetween, brazilToday } from '@/lib/corte';
 import { LotWeighingForm } from '@/components/corte-forms';
+import { SaleSimulator } from '@/components/sale-simulator';
+import { matchedGain } from '@/lib/recria-economics';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +21,7 @@ export default async function Lot({ params, searchParams }: { params: Promise<{ 
     db.from('lotes').select('*').eq('id', id).eq('fazenda_id', farm.id).eq('sistema', 'corte').maybeSingle(),
     db.from('animais').select('*').eq('fazenda_id', farm.id).eq('sistema', 'corte'),
     db.from('pesagens').select('*').eq('fazenda_id', farm.id).eq('lote_id', id).order('data_pesagem'),
-    db.from('transacoes').select('tipo,valor,animal_id,origem').eq('fazenda_id', farm.id).eq('lote_id', id),
+    db.from('transacoes').select('tipo,valor,animal_id,origem,status').eq('fazenda_id', farm.id).eq('lote_id', id).neq('status','cancelado'),
     db.from('manejos').select('*').eq('fazenda_id', farm.id).eq('lote_id', id).order('data_manejo',{ascending:false}),
     db.from('saidas_corte').select('*').eq('fazenda_id', farm.id).eq('lote_id', id),
   ]);
@@ -39,6 +41,7 @@ export default async function Lot({ params, searchParams }: { params: Promise<{ 
   const weights = weightResult.data || [];
   const expenses = (costResult.data || []).filter(item => item.tipo === 'despesa');
   const measurements=lotWeights(animals,weights);
+  const paired=matchedGain(animals,weights);
   const health=healthAlerts(healthResult.data||[]);
   const exits=exitResult.data||[];
   const closed=exits.map(item=>({item,calc:exitEconomics((animalResult.data||[]).find(a=>a.id===item.animal_id)!,item,(costResult.data||[]).filter(t=>t.animal_id===item.animal_id))}));
@@ -68,12 +71,12 @@ export default async function Lot({ params, searchParams }: { params: Promise<{ 
       <Stat label="Animais ativos" value={animals.length} />
       <Stat label="Peso médio registrado" value={average == null ? '—' : `${number(average, 1)} kg`} detail="Pesagens individuais ou do lote" />
       <Stat label="Peso total registrado" value={total == null ? '—' : `${number(total, 1)} kg`} detail={useGroup ? 'Média do lote × animais' : `${measurements.known} animais com peso conhecido`} />
-      <Stat label="Compra dos animais" value={money(purchase)} detail="Soma dos valores de compra cadastrados" />
+      <Stat label="Compra dos animais" value={money(purchase)} detail={`${paired.purchaseKnown}/${animals.length} animais com valor de compra`} />
       <Stat label="Meta de peso" value={meta == null ? '—' : `${number(meta, 1)} kg`} />
       <Stat label="GMD" value={gmd == null ? '—' : `${number(gmd, 2)} kg/dia`} detail="Entre pesagens em datas distintas" />
       <Stat label="Pesados nos últimos 30 dias" value={measurements.recent} />
       <Stat label="Sem pesagem recente" value={measurements.stale} />
-      <Stat label="Despesas por cabeça" value={money(costPerHead)} detail="Despesas vinculadas / animais" />
+      <Stat label="Despesas do lote / ativos" value={money(costPerHead)} detail="Histórico vinculado dividido pelos ativos atuais; não é custo individual" /><Stat label="Ganho vivo medido" value={paired.gain===null?'—':`${number(paired.gain,1)} kg`} detail={`${paired.known}/${animals.length} animais com peso de entrada e pesagem posterior`} />
       <Stat label="Custo por arroba produzida" value="—" detail="Exige rendimento de carcaça e custos alocados" />
       <Stat label="Dias no sistema" value={entered == null ? '—' : entered} />
       <Stat label="Projeção até a meta" value={toGoal == null ? '—' : `${toGoal} dias`} detail="Se o GMD atual for mantido" />
@@ -81,7 +84,7 @@ export default async function Lot({ params, searchParams }: { params: Promise<{ 
     <Card title="Evolução do peso médio"><TrendChart points={history.slice(-16).map(item => ({ label: date(item.day).slice(0, 5), value: item.average }))} unit="kg" /></Card>
     <Card title="Sanidade do lote"><div className="stat-grid"><Stat label="Próximos reforços" value={health.next.length}/><Stat label="Tratamentos em andamento" value={health.ongoing.length}/><Stat label="Animais em carência" value={new Set(health.withdrawal.map(x=>x.animal_id)).size}/><Stat label="Manejos atrasados" value={health.overdue.length}/></div>{(healthResult.data||[]).slice(0,4).map(item=><div className="data-row" key={item.id}><strong>{item.produto||item.tipo}</strong><span>{date(item.data_manejo)}</span></div>)}<Link className="module-action" href={`/painel/sanidade?lote=${id}`}>+ Registrar vacina ou tratamento</Link></Card>
     <Card title="Fechamento parcial do lote"><div className="stat-grid"><Stat label="Quantidade inicial conhecida" value={lot.quantidade_inicial??'—'}/><Stat label="Quantidade atual" value={animals.length}/><Stat label="Vendidos" value={exits.filter(x=>x.tipo==='venda').length}/><Stat label="Abatidos" value={exits.filter(x=>x.tipo==='abate').length}/><Stat label="Perdidos / mortos" value={exits.filter(x=>x.tipo==='morte').length}/><Stat label="Peso médio inicial" value={lotAnimals.some(a=>a.peso_entrada!=null)?`${number(sum(lotAnimals.filter(a=>a.peso_entrada!=null),'peso_entrada')/lotAnimals.filter(a=>a.peso_entrada!=null).length,1)} kg`:'—'}/><Stat label="Peso médio final" value={closed.some(x=>x.calc.final!=null)?`${number(closed.reduce((s,x)=>s+(x.calc.final||0),0)/closed.filter(x=>x.calc.final!=null).length,1)} kg`:'—'}/><Stat label="Ganho médio" value={closed.some(x=>x.calc.gain!=null)?`${number(closed.reduce((s,x)=>s+(x.calc.gain||0),0)/closed.filter(x=>x.calc.gain!=null).length,1)} kg`:'—'}/><Stat label="GMD médio" value={closed.some(x=>x.calc.gmd!=null)?`${number(closed.reduce((s,x)=>s+(x.calc.gmd||0),0)/closed.filter(x=>x.calc.gmd!=null).length,2)} kg/dia`:'—'}/><Stat label="Peso total vendido" value={closed.some(x=>x.item.tipo==='venda'&&x.calc.final!=null)?`${number(closed.filter(x=>x.item.tipo==='venda').reduce((s,x)=>s+(x.calc.final||0),0),1)} kg`:'—'}/><Stat label="Receita de saídas" value={exits.length?money(closed.reduce((s,x)=>s+x.calc.revenue,0)):'—'}/><Stat label="Custo dos encerrados" value={closed.length&&closed.every(x=>x.calc.total!=null)?money(closed.reduce((s,x)=>s+x.calc.total!,0)):'—'}/><Stat label="Lucro / prejuízo" value={closed.length&&closed.every(x=>x.calc.profit!=null)?money(closed.reduce((s,x)=>s+x.calc.profit!,0)):'—'}/><Stat label="Margem" value={closed.length&&closed.every(x=>x.calc.profit!=null)&&closed.reduce((s,x)=>s+x.calc.revenue,0)>0?`${number(closed.reduce((s,x)=>s+x.calc.profit!,0)/closed.reduce((s,x)=>s+x.calc.revenue,0)*100,1)}%`:'—'}/></div><p className="section-note">Somente animais encerrados neste lote. Custos coletivos sem vínculo individual não entram no lucro; valores ausentes ficam vazios.</p></Card>
-    <Card title="Projeção econômica"><div className="stat-grid"><Stat label="Custo futuro" value="—" detail="Requer custo diário do lote" /><Stat label="Valor estimado de venda" value="—" detail="Requer preço de venda registrado" /><Stat label="Lucro projetado" value="—" detail="Requer preço e custos futuros" /></div><p className="section-note">As projeções financeiras só aparecerão quando houver dados suficientes para calculá-las.</p></Card>
+    <Card title="Simulador de comercialização"><SaleSimulator heads={animals.length} weight={average} gmd={gmd}/></Card>
     <Card title="Animais do lote">{animals.length ? animals.map(animal => <Link className="data-row" key={animal.id} href={`/animais/${animal.id}`}><strong>{animal.nome || animal.identificacao}</strong><span>{animal.identificacao} · {animal.raca || 'Raça não informada'} →</span></Link>) : <Empty title="Nenhum animal vinculado" description="Ao cadastrar um animal, selecione este lote." href="/painel/rebanho" />}</Card>
     <Card title="Registrar pesagem do lote"><div id="pesagem-lote"><LotWeighingForm lot={id} animals={lotAnimals}/></div></Card>
     <Link className="primary-link" href={`/painel/pesagens?lote=${id}`}>Ver todas as pesagens</Link>
