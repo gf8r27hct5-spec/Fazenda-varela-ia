@@ -4,11 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "npm run test:financeiro && next build",
+    "build": "npm run test:financeiro && npm run test:assistente && next build",
     "start": "next start",
     "lint": "eslint src next.config.ts",
     "test:receipt:integration": "node scripts/receipt-smoke.mjs",
-    "test:financeiro": "node scripts/finance-planning-test.mjs"
+    "test:financeiro": "node scripts/finance-planning-test.mjs",
+    "test:assistente": "node scripts/finance-insights-test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.6.1",
