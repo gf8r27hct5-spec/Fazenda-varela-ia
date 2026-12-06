@@ -303,6 +303,17 @@ export async function transferDairyCalfToBeef(form:FormData){
   redirect(`/animais/${calf}?salvo=transferencia`);
 }
 export async function createStock(form:FormData){const {db,id}=await context();const nome=field(form,'nome'),unit=field(form,'unidade');if(!nome||!unit||amount(form,'quantidade_atual')<0)fail('estoque');const {error}=await db.from('estoque').insert({fazenda_id:id,nome,categoria:field(form,'categoria'),unidade:unit,quantidade_atual:amount(form,'quantidade_atual'),estoque_minimo:amount(form,'estoque_minimo'),consumo_medio_dia:amount(form,'consumo_medio_dia')});if(error)fail('estoque');done('estoque')}
+export async function settleReceipt(form:FormData){
+ const {db,id}=await context(),note=field(form,'nota'),paid=field(form,'data_pagamento'),expected=field(form,'total_centavos');
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Belem',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ if(!/^[a-f0-9]{16}$/.test(note)||!validDate(paid)||paid>today||field(form,'confirmacao')!=='sim'||!/^\d+$/.test(expected))fail('financeiro');
+ const {data:rows,error:readError}=await db.from('transacoes').select('id,valor,observacoes').eq('fazenda_id',id).eq('tipo','despesa').eq('origem','foto').eq('status','pendente').like('observacoes','Nota '+note+'%');
+ if(readError||!rows?.length||rows.some(x=>!new RegExp('^Nota '+note+'(?: \\||$)').test(x.observacoes||''))||rows.reduce((n,x)=>n+Math.round(Number(x.valor)*100),0)!==Number(expected))fail('financeiro');
+ const {data:updated,error}=await db.from('transacoes').update({status:'pago',data_pagamento:paid}).eq('fazenda_id',id).eq('tipo','despesa').eq('origem','foto').eq('status','pendente').in('id',rows.map(x=>x.id)).select('id');
+ if(error||updated?.length!==rows.length)fail('financeiro');
+ done('financeiro')
+}
+
 export async function createTransaction(form:FormData){
  const {db,id}=await context();const tipo=field(form,'tipo'),valor=amount(form,'valor'),descricao=field(form,'descricao'),categoria=field(form,'categoria'),day=field(form,'data_competencia'),lot=field(form,'lote_id'),center=field(form,'centro_custo_id');
  const status=field(form,'status')||'pago',due=field(form,'data_vencimento'),paid=field(form,'data_pagamento'),supplier=field(form,'fornecedor_cliente');
