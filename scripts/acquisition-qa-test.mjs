@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const source=await readFile(new URL('../src/lib/corte.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {exitEconomics}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const a={id:'a',identificacao:'QA',peso_entrada:250,valor_compra:2500,data_entrada:'2026-12-03'};
+const exit={animal_id:'a',tipo:'venda',data_saida:'2026-12-06',peso_final:280,rendimento_carcaca:50,valor_venda:3080,frete:100,outras_despesas:0};
+const costs=[{tipo:'despesa',valor:2500,aquisicao_animal:true,origem:'manual',status:'pago'},{tipo:'despesa',valor:150,origem:'manual',status:'pendente'},{tipo:'despesa',valor:100,origem:'saida',status:'pendente'},{tipo:'despesa',valor:999,origem:'manual',status:'cancelado'}];
+const r=exitEconomics(a,exit,costs);
+assert.equal(r.purchase,2500);
+assert.equal(r.linked,150);
+assert.equal(r.total,2750);
+assert.equal(r.profit,330);
+assert.equal(exitEconomics(a,exit,[]).total,2600);
+console.log('ACQUISITION_QA_TEST: PASS (5 assertions)');
