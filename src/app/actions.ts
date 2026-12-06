@@ -216,7 +216,7 @@ export async function createExitRecord(form:FormData){
   if(!uuid(animal)||field(form,'confirmacao')!=='ENCERRAR')fail('rebanho');
   const {data:owned}=await db.from('animais').select('id,lote_id').eq('id',animal).eq('fazenda_id',id).eq('sistema','corte').eq('status','ativo').maybeSingle();
   if(!owned)redirect(`/animais/${animal}?aba=saida&erro=saida`);
-  const keys=['tipo','data_saida','peso_final','rendimento_carcaca','valor_venda','frete','outras_despesas','comprador_destino','observacoes'];
+  const keys=['tipo','data_saida','peso_final','rendimento_carcaca','valor_venda','frete','outras_despesas','comprador_destino','observacoes','status_recebimento','data_recebimento','vencimento_recebimento'];
   const data=Object.fromEntries(keys.map(key=>[key,field(form,key)]));
   if(!/^\d{4}-\d{2}-\d{2}$/.test(data.data_saida)||['valor_venda','frete','outras_despesas'].some(k=>data[k]&&(!Number.isFinite(Number(data[k]))||Number(data[k])<0)))redirect(`/animais/${animal}?aba=saida&erro=saida`);
   const {error}=await db.rpc('registrar_saida_corte',{p_animal_id:animal,p_dados:data});
@@ -360,6 +360,13 @@ export async function createRecurringExpenses(form:FormData){
  done('financeiro')
 }
 
+export async function settleTransaction(form:FormData){
+ const {db,id}=await context(),transaction=field(form,'transacao_id'),day=field(form,'data_pagamento');
+ if(!uuid(transaction)||!validDate(day)||field(form,'confirmacao')!=='sim')return fail('financeiro');
+ const {error}=await db.rpc('quitar_transacao_gerencial',{p_fazenda:id,p_transacao:transaction,p_data:day});
+ if(error)return fail('financeiro');
+ revalidatePath('/painel/funcionarios');done('financeiro')
+}
 export async function settleReceipt(form:FormData){
  const {db,id}=await context(),note=field(form,'nota'),paid=field(form,'data_pagamento'),expected=field(form,'total_centavos');
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Belem',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
