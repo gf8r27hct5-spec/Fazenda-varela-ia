@@ -312,6 +312,21 @@ export async function receiveStockPurchase(form:FormData){
  done('estoque')
 }
 
+export async function savePaddock(form:FormData){
+ const {db,id}=await context(),p=field(form,'piquete_id'),name=field(form,'nome'),grass=field(form,'forrageira'),area=amount(form,'area_ha'),rest=amount(form,'descanso_meta_dias'),occupation=amount(form,'ocupacao_meta_dias'),notes=field(form,'observacoes');
+ if(p&&!uuid(p)||!name||name.length>100||!grass||grass.length>100||!Number.isFinite(area)||area<=0||area>1000000||!Number.isInteger(rest)||rest<1||rest>365||!Number.isInteger(occupation)||occupation<1||occupation>365||notes.length>1000)return fail('pastagens');
+ const record={nome:name,forrageira:grass,area_ha:area,descanso_meta_dias:rest,ocupacao_meta_dias:occupation,observacoes:notes||null};
+ const result=p?await db.from('piquetes').update(record).eq('id',p).eq('fazenda_id',id).select('id').single():await db.from('piquetes').insert({...record,fazenda_id:id}).select('id').single();
+ if(result.error||!result.data)return fail('pastagens');done('pastagens')
+}
+export async function rotatePaddock(form:FormData){
+ const {db,id}=await context(),lot=field(form,'lote_id'),destination=field(form,'piquete_id'),day=field(form,'data');
+ if(!uuid(lot)||destination&&!uuid(destination)||!validDate(day)||field(form,'confirmacao')!=='sim')return fail('pastagens');
+ const {error}=await db.rpc('rotacionar_piquete',{p_fazenda:id,p_lote:lot,p_destino:destination||null,p_data:day});
+ if(error){const code=error.message.includes('ocupado')?'ocupado':error.message.includes('Data')?'data':error.message.includes('sem animais')?'vazio':'1';redirect('/painel/pastagens?erro='+code)}
+ done('pastagens')
+}
+
 export async function saveEmployee(form:FormData){
  const {db,id}=await context(),employee=field(form,'funcionario_id'),name=field(form,'nome'),role=field(form,'funcao'),kind=field(form,'vinculo'),start=field(form,'inicio'),center=field(form,'centro_custo_id');
  const values=['remuneracao_mensal','encargos_estimados','beneficios_estimados','provisoes_estimadas'].map(k=>amount(form,k));
