@@ -304,6 +304,14 @@ export async function transferDairyCalfToBeef(form:FormData){
   revalidatePath(`/animais/${calf}`);revalidatePath('/painel/reproducao');revalidatePath('/painel/leite');revalidatePath('/painel/rebanho');revalidatePath('/painel');
   redirect(`/animais/${calf}?salvo=transferencia`);
 }
+export async function receiveStockPurchase(form:FormData){
+ const {db,id}=await context(),transaction=field(form,'transacao_id'),stock=field(form,'estoque_id'),qty=amount(form,'quantidade'),day=field(form,'data_recebimento');
+ if(!uuid(transaction)||!uuid(stock)||!Number.isFinite(qty)||qty<=0||!validDate(day)||field(form,'confirmacao')!=='sim')redirect('/painel/estoque?erro=recebimento-dados');
+ const {error}=await db.rpc('receber_compra_estoque',{p_fazenda:id,p_transacao:transaction,p_estoque:stock,p_quantidade:qty,p_data:day});
+ if(error){const reason=error.message.includes('já recebida')?'recebimento-duplicado':error.message.includes('saldo anterior')?'recebimento-custo':error.message.includes('data')?'recebimento-dados':'recebimento';redirect('/painel/estoque?erro='+reason);}
+ done('estoque')
+}
+
 export async function createStock(form:FormData){const {db,id}=await context();const nome=field(form,'nome'),unit=field(form,'unidade');if(!nome||!unit||amount(form,'quantidade_atual')<0)fail('estoque');const {error}=await db.from('estoque').insert({fazenda_id:id,nome,categoria:field(form,'categoria'),unidade:unit,quantidade_atual:amount(form,'quantidade_atual'),estoque_minimo:amount(form,'estoque_minimo'),consumo_medio_dia:amount(form,'consumo_medio_dia')});if(error)fail('estoque');done('estoque')}
 export async function createRecurringExpenses(form:FormData){
  const {db,id}=await context(),description=field(form,'descricao'),category=field(form,'categoria'),center=field(form,'centro_custo_id'),supplier=field(form,'fornecedor_cliente'),value=amount(form,'valor'),first=field(form,'primeiro_vencimento'),count=amount(form,'meses'),dates=recurringDates(first,count);
