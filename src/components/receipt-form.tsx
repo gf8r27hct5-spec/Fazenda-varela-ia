@@ -6,17 +6,18 @@ type Draft={fornecedor:string|null;data:string|null;vencimento:string|null;pagam
 type Preview={draft:Draft;hash:string;expires:number;token:string};
 const brl=(n:number)=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 async function readImage(file:File){
- if(['image/jpeg','image/png','image/webp'].includes(file.type)&&file.size<=3500000)return file;
- const bitmap=await createImageBitmap(file);
+ const url=URL.createObjectURL(file);
  try{
-  const scale=Math.min(1,2200/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');
-  canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+  const img=await new Promise<HTMLImageElement>((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('O iPhone não conseguiu abrir este formato. Tente uma foto JPG ou uma captura de tela da nota.'));image.src=url});
+  const scale=Math.min(1,2048/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
   const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Não foi possível abrir a imagem.');
-  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-  const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',0.86));
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  const encode=(quality:number)=>new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+  let blob=await encode(0.9);if(blob&&blob.size>3500000)blob=await encode(0.7);
   if(!blob||blob.size>3500000)throw new Error('Foto muito grande. Reduza a resolução.');
   return new File([blob],'nota.jpg',{type:'image/jpeg'});
- }finally{bitmap.close()}
+ }finally{URL.revokeObjectURL(url)}
 }
 export function ReceiptForm(){
  const [preview,setPreview]=useState<Preview|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[confirmed,setConfirmed]=useState(false);
@@ -44,7 +45,7 @@ export function ReceiptForm(){
  const matches=!!draft&&draft.total!==null&&Math.round(draft.total*100)===total&&total>0;
  const complete=!!draft&&!!draft.fornecedor?.trim()&&!!draft.data&&draft.status!=='desconhecido'&&(draft.status!=='pago'||!!draft.pagamento)&&(draft.status!=='pendente'||!draft.pagamento)&&draft.itens.every(i=>i.descricao.trim()&&i.valor!==null&&i.valor>0);
  return <section className="app-card"><span className="eyebrow">REGISTRO POR FOTO</span><h2>Fotografe uma nota de compra</h2><p className="section-note">A IA lê os itens e sugere centros de custo. A imagem é enviada ao serviço de IA para leitura, mas não é arquivada no aplicativo nesta versão. Você decide o que salvar.</p>
- <div className="entry-form"><label>Tirar foto<input type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void scan(f);e.target.value=''}}/></label><label>Escolher imagem da galeria<input type="file" accept="image/*" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void scan(f);e.target.value=''}}/></label></div>
+ <div className="entry-form"><input id="receipt-camera" hidden type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void scan(f);e.target.value=''}}/><input id="receipt-gallery" hidden type="file" accept="image/*" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void scan(f);e.target.value=''}}/><button type="button" disabled={busy} onClick={()=>document.getElementById('receipt-camera')?.click()}>📷 Tirar foto da nota</button><button type="button" className="outline-button" disabled={busy} onClick={()=>document.getElementById('receipt-gallery')?.click()}>Escolher foto da galeria</button></div>
  {busy&&<p role="status">Processando…</p>}{message&&<p role="status" className="app-notice">{message}</p>}
  {draft&&<fieldset disabled={busy} className="entry-form"><legend>Prévia editável — nenhum gasto salvo</legend>
  <label>Fornecedor<input value={draft.fornecedor||''} maxLength={180} onChange={e=>patch({fornecedor:e.target.value})}/></label>
