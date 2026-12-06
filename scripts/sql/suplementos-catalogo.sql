@@ -4,8 +4,9 @@ create table public.suplementos (
  fazenda_id uuid not null references public.fazendas(id) on delete restrict,
  nome text not null check(length(trim(nome)) between 1 and 120),
  marca text check(length(marca)<=120),
- estrategia text not null check(estrategia in ('concentrado','c01','c02','c05','c10','seca','aguas','outro')),
- estacao text not null check(estacao in ('seca','aguas','ambas')),
+ estrategia text not null check(estrategia in ('concentrado','mineral','mineral_aditivado','proteinado','proteico_energetico','tip','seca','aguas','p03','p05','p10','p15','p20','p30','p50','pe10','pe20','pe30','pe40','pe50','pe60','c01','c02','c30','c05','c80','c10','c150','c200','outro')),
+ tipo_suplemento text not null default 'outro' check(tipo_suplemento in ('mineral','mineral_aditivado','proteinado','proteico_energetico','concentrado','tip','outro')),
+ estacao text not null check(estacao in ('seca','aguas','transicao','ambas')),
  unidade_dose text not null check(unidade_dose in ('pct','g','kg')),
  dose numeric(12,6) not null check(dose>0),
  peso_saco numeric(12,3) not null check(peso_saco>0),
@@ -58,7 +59,7 @@ begin
  select * into s from public.suplementos where id=new.suplemento_id and fazenda_id=new.fazenda_id and ativo;
  if not found then raise exception 'Suplemento indisponível'; end if;
  if s.unidade_dose='pct' and new.peso_referencia is null then raise exception 'Informe peso de referência'; end if;
- new.produto_snapshot:=jsonb_build_object('nome',s.nome,'marca',s.marca,'estrategia',s.estrategia,'estacao',s.estacao,'unidade_dose',s.unidade_dose,'dose',s.dose,'peso_saco',s.peso_saco,'preco_saco',s.preco_saco,'ms_pct',s.ms_pct,'pb_ms_pct',s.pb_ms_pct);
+ new.produto_snapshot:=jsonb_build_object('nome',s.nome,'marca',s.marca,'estrategia',s.estrategia,'tipo_suplemento',s.tipo_suplemento,'estacao',s.estacao,'unidade_dose',s.unidade_dose,'dose',s.dose,'peso_saco',s.peso_saco,'preco_saco',s.preco_saco,'ms_pct',s.ms_pct,'pb_ms_pct',s.pb_ms_pct);
  return new;
 end; $$;
 create trigger snapshot_suplementacao before insert on public.planos_suplementacao for each row execute function private.snapshot_suplementacao();

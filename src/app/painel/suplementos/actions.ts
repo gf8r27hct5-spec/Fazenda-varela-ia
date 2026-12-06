@@ -11,7 +11,7 @@ export async function saveSupplement(f:FormData){
  const id=text('id'),edit=text('editar')==='sim',stock=text('estoque_id'),name=text('nome'),brand=text('marca'),notes=text('observacoes');
  const dose=num('dose'),bag=num('peso_saco'),price=num('preco_saco'),ms=num('ms_pct'),pb=num('pb_ms_pct');
  if(!uuid(id)||!name||name.length>120||brand.length>120||notes.length>1000||stock&&!uuid(stock)||dose===null||dose<=0||bag===null||bag<=0||[dose,bag,price,ms,pb].some(v=>v!==null&&(!Number.isFinite(v)||v<0))||text('confirmacao')!=='sim')return fail();
- const row={nome:name,marca:brand||null,estrategia:text('estrategia'),estacao:text('estacao'),unidade_dose:text('unidade_dose'),dose,peso_saco:bag,preco_saco:price,ms_pct:ms,pb_ms_pct:pb,estoque_id:stock||null,ativo:text('ativo')==='sim',observacoes:notes||null};
+ const row={nome:name,marca:brand||null,estrategia:text('estrategia'),tipo_suplemento:text('tipo_suplemento'),estacao:text('estacao'),unidade_dose:text('unidade_dose'),dose,peso_saco:bag,preco_saco:price,ms_pct:ms,pb_ms_pct:pb,estoque_id:stock||null,ativo:text('ativo')==='sim',observacoes:notes||null};
  const result=edit?await db.from('suplementos').update(row).eq('id',id).eq('fazenda_id',farm.id).select('id').maybeSingle():await db.from('suplementos').insert({...row,id,fazenda_id:farm.id}).select('id').maybeSingle();
  if(result.error||!result.data)return fail();return done();
 }
