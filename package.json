@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "npm run test:financeiro && npm run test:assistente && npm run test:precos && npm run test:recria && npm run test:custo-animal && npm run test:pastagens && npm run test:aquisicao && npm run test:nota && npm run test:parcelas && npm run test:conciliacao && npm run test:planejamento-rural && next build",
+    "build": "npm run test:financeiro && npm run test:assistente && npm run test:precos && npm run test:recria && npm run test:custo-animal && npm run test:pastagens && npm run test:aquisicao && npm run test:nota && npm run test:parcelas && npm run test:conciliacao && npm run test:planejamento-rural && npm run test:destino-custos && next build",
     "start": "next start",
     "lint": "eslint src next.config.ts",
     "test:receipt:integration": "node scripts/receipt-smoke.mjs",
@@ -18,7 +18,8 @@
     "test:nota": "node scripts/receipt-identity-test.mjs",
     "test:parcelas": "node scripts/settlement-projection-test.mjs",
     "test:conciliacao": "node scripts/settlement-report-test.mjs",
-    "test:planejamento-rural": "node scripts/farm-planning-test.mjs"
+    "test:planejamento-rural": "node scripts/farm-planning-test.mjs",
+    "test:destino-custos": "node scripts/sale-cost-classification-test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.6.1",
