@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "npm run test:financeiro && npm run test:assistente && npm run test:precos && npm run test:recria && npm run test:custo-animal && npm run test:pastagens && npm run test:aquisicao && npm run test:nota && next build",
+    "build": "npm run test:financeiro && npm run test:assistente && npm run test:precos && npm run test:recria && npm run test:custo-animal && npm run test:pastagens && npm run test:aquisicao && npm run test:nota && npm run test:parcelas && next build",
     "start": "next start",
     "lint": "eslint src next.config.ts",
     "test:receipt:integration": "node scripts/receipt-smoke.mjs",
@@ -15,7 +15,8 @@
     "test:custo-animal": "node scripts/animal-cost-test.mjs",
     "test:pastagens": "node scripts/pasture-status-test.mjs",
     "test:aquisicao": "node scripts/acquisition-qa-test.mjs",
-    "test:nota": "node scripts/receipt-identity-test.mjs"
+    "test:nota": "node scripts/receipt-identity-test.mjs",
+    "test:parcelas": "node scripts/settlement-projection-test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.6.1",
