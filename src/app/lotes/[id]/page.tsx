@@ -21,7 +21,7 @@ export default async function Lot({ params, searchParams }: { params: Promise<{ 
     db.from('lotes').select('*').eq('id', id).eq('fazenda_id', farm.id).eq('sistema', 'corte').maybeSingle(),
     db.from('animais').select('*').eq('fazenda_id', farm.id).eq('sistema', 'corte'),
     db.from('pesagens').select('*').eq('fazenda_id', farm.id).eq('lote_id', id).order('data_pesagem'),
-    db.from('transacoes').select('tipo,valor,animal_id,origem,status').eq('fazenda_id', farm.id).eq('lote_id', id).neq('status','cancelado'),
+    db.from('transacoes').select('tipo,valor,animal_id,origem,status,aquisicao_animal').eq('fazenda_id', farm.id).eq('lote_id', id).neq('status','cancelado'),
     db.from('manejos').select('*').eq('fazenda_id', farm.id).eq('lote_id', id).order('data_manejo',{ascending:false}),
     db.from('saidas_corte').select('*').eq('fazenda_id', farm.id).eq('lote_id', id),
   ]);
