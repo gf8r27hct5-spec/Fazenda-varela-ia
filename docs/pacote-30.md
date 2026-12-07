@@ -34,3 +34,5 @@ Preparação 22: prévia pura de estorno do último movimento ativo, com justifi
 25 parcial: conferência manual de margem realizada com campos obrigatórios e confirmação contra duplicidade. Ainda falta vínculo automático com vendas e custos históricos. Não contabilizada.
 
 25: oito verificações adicionais de margem manual preparadas no teste existente; execução pendente. Contagem permanece 22/30.
+
+26 parcial: comparador manual de análises de solo com unidades explícitas e confirmação de comparabilidade. Persistência, histórico e testes pendentes. 22/30.
