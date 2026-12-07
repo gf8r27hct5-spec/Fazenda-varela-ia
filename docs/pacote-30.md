@@ -24,3 +24,5 @@ Base: 70a3e30e0abff5ef29dc66c2cc30cf8c1c5f4acc
 Preparação da melhoria 21 (não contabilizada): função pura de simulação de transferência com conservação de massa e valor; três testes preparados. Operação persistente e estorno ainda pendentes.
 
 Melhoria 21 parcial: interface de simulação de transferência usando saldos e valorização existentes; sem persistência. Não contabilizar até operação atômica e homologação.
+
+Preparação 22: prévia pura de estorno do último movimento ativo, com justificativa, proteção contra duplicidade e saldo negativo. Não autoriza persistência; ordem cronológica deve ser garantida pelo chamador, e vínculos históricos/colheitas/custos exigem validação transacional. Quatro testes preparados.
