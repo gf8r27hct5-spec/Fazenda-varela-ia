@@ -2,3 +2,4 @@
 Base: 70a3e30e0abff5ef29dc66c2cc30cf8c1c5f4acc
 1. Simulação de fornecimento por cabeça com quantidade histórica manual, sem persistência. Corrigida expressão de data do agrupamento. Cinco testes adicionais preparados, execução pendente. Sem migração.
 2. Registro persistente de cabeças por lote/data de trato, sem duplicidade, RLS e vínculo com fornecimento existente. SQL silagem-cabecas-dia.sql preparado, não aplicado; backup/exportador e testes de isolamento pendentes antes de publicar.
+3. Simulador de custo da silagem aproveitável e custo diário por cabeça/lote, sem lançamentos financeiros. Cinco testes preparados; integração automática com safra e valorização contábil ainda pendentes.
