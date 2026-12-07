@@ -24,3 +24,22 @@ create policy solo_select on public.analises_solo for select to authenticated us
 create policy solo_insert on public.analises_solo for insert to authenticated with check (usuario_id=(select auth.uid()) and exists(select 1 from public.fazendas f where f.id=analises_solo.fazenda_id and f.proprietario_id=(select auth.uid())) and exists(select 1 from public.piquetes p where p.id=analises_solo.piquete_id and p.fazenda_id=analises_solo.fazenda_id));
 create index analises_solo_area_idx on public.analises_solo(fazenda_id,piquete_id,coleta desc);
 -- Antes de ativar: validação SQL dos analitos/unidades, backup, testes de isolamento, interface e anexos privados.
+
+create function private.validar_analise_solo() returns trigger language plpgsql security invoker set search_path='' as $$
+declare item jsonb; catalog constant jsonb := '{"ph_h2o":["pH"],"ph_cacl2":["pH"],"ph_smp":["pH"],"p_mehlich":["mg/dm³"],"p_resina":["mg/dm³"],"p_rem":["mg/dm³"],"k":["cmolc/dm³","mg/dm³"],"ca":["cmolc/dm³"],"mg":["cmolc/dm³"],"al":["cmolc/dm³"],"h_al":["cmolc/dm³"],"sb":["cmolc/dm³"],"ctc_t":["cmolc/dm³"],"ctc_T":["cmolc/dm³"],"v":["%"],"m":["%"],"sat_ca":["%"],"sat_mg":["%"],"sat_k":["%"],"sat_h":["%"],"s":["mg/dm³"],"zn":["mg/dm³"],"b":["mg/dm³"],"fe":["mg/dm³"],"cu":["mg/dm³"],"mn":["mg/dm³"],"mo":["%","g/kg","g/dm³"],"carbono":["g/kg","g/dm³","%"],"argila":["%"],"areia":["%"],"silte":["%"],"ad":["mm/cm"]}'::jsonb; seen text[] := array[]::text[]; k text; u text; st text; v numeric;
+begin
+ for item in select value from pg_catalog.jsonb_array_elements(new.resultados) loop
+ if jsonb_typeof(item) is distinct from 'object' then raise exception 'Resultado inválido'; end if;
+ k:=item->>'analyte'; u:=item->>'unit'; st:=item->>'status';
+ if k is null or u is null or st is null or not (catalog ? k) or not ((catalog->k) ? u) or st not in ('measured','not_requested','unknown') or jsonb_typeof(item->'method') is distinct from 'string' or length(item->>'method')>150 then raise exception 'Analito, unidade ou método inválido'; end if;
+ if (k||':'||u||':'||(item->>'method'))=any(seen) then raise exception 'Resultado duplicado'; end if;
+ seen:=array_append(seen,k||':'||u||':'||(item->>'method'));
+ if st='measured' then
+ if jsonb_typeof(item->'value') is distinct from 'number' then raise exception 'Valor numérico obrigatório'; end if;
+ v:=(item->>'value')::numeric;
+ if v<0 or v>1000000000 or (u='%' and v>100) or (u='pH' and v>14) then raise exception 'Valor fora dos limites'; end if;
+ elsif jsonb_typeof(item->'value') is distinct from 'null' then raise exception 'Resultado ausente deve ser nulo'; end if;
+ end loop;
+ return new;
+end; $$;
+create trigger validar_analise_solo before insert on public.analises_solo for each row execute function private.validar_analise_solo();
