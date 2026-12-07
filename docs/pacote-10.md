@@ -11,3 +11,5 @@ Não publicar antes de 10 melhorias. Não aplicar SQL isoladamente.
 6. Pesagem IA retroativa mantém peso atual quando há data posterior; atualiza data da última pesagem quando aplicável. Teste funcional pendente; não aplicar isoladamente.
 
 7. Classificação manual do destino de custo na prévia IA, validada pela API e RPC, inclusive compra de estoque. Padrão revisar; receitas não classificadas. Migração 6 incorpora 7; build e testes funcionais pendentes.
+
+8. Dashboard rural integrado: área cadastrada, silos, colheita mensal e planos de adubação; falhas/limites exibem indisponibilidade. Build pendente. Transferências e estornos continuam pendentes.
