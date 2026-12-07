@@ -36,3 +36,5 @@ Preparação 22: prévia pura de estorno do último movimento ativo, com justifi
 25: oito verificações adicionais de margem manual preparadas no teste existente; execução pendente. Contagem permanece 22/30.
 
 26 parcial: comparador manual de análises de solo com unidades explícitas e confirmação de comparabilidade. Persistência, histórico e testes pendentes. 22/30.
+
+26 parcial: catálogo tipado de analitos, validação de unidades, distinção de ausente e zero, conversão K e comparação condicionada a método e contexto. Sete testes preparados, não executados. Persistência pendente.

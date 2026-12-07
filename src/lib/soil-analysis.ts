@@ -1,0 +1,8 @@
+export const soilAnalytes={
+ ph_h2o:['pH'],ph_cacl2:['pH'],ph_smp:['pH'],p_mehlich:['mg/dm³'],p_resina:['mg/dm³'],p_rem:['mg/dm³'],k:['cmolc/dm³','mg/dm³'],ca:['cmolc/dm³'],mg:['cmolc/dm³'],al:['cmolc/dm³'],h_al:['cmolc/dm³'],sb:['cmolc/dm³'],ctc_t:['cmolc/dm³'],ctc_T:['cmolc/dm³'],v:['%'],m:['%'],sat_ca:['%'],sat_mg:['%'],sat_k:['%'],sat_h:['%'],s:['mg/dm³'],zn:['mg/dm³'],b:['mg/dm³'],fe:['mg/dm³'],cu:['mg/dm³'],mn:['mg/dm³'],mo:['%','g/kg','g/dm³'],carbono:['g/kg','g/dm³','%'],argila:['%'],areia:['%'],silte:['%'],ad:['mm/cm']
+} as const;
+export type SoilAnalyte=keyof typeof soilAnalytes;
+export type SoilResult={analyte:SoilAnalyte;unit:string;method:string;value:number|null;status:'measured'|'not_requested'|'unknown'};
+export function validSoilResult(r:SoilResult){if(!Object.prototype.hasOwnProperty.call(soilAnalytes,r.analyte)||!(soilAnalytes[r.analyte] as readonly string[]).includes(r.unit)||!['measured','not_requested','unknown'].includes(r.status))return false;if(r.status!=='measured')return r.value===null;return r.value!==null&&Number.isFinite(r.value)&&r.value>=0&&(r.unit!=='%'||r.value<=100)&&(r.unit!=='pH'||r.value<=14);}
+export function soilPotassiumMg(r:SoilResult){return validSoilResult(r)&&r.analyte==='k'&&r.value!==null?r.value*(r.unit==='cmolc/dm³'?391:1):null;}
+export function soilDelta(a:SoilResult,b:SoilResult,sameSampleContext:boolean){if(!sameSampleContext||!validSoilResult(a)||!validSoilResult(b)||a.analyte!==b.analyte||!a.method.trim()||a.method.trim()!==b.method.trim()||a.value===null||b.value===null)return null;if(a.unit===b.unit)return {value:b.value-a.value,unit:a.unit};if(a.analyte==='k')return {value:soilPotassiumMg(b)!-soilPotassiumMg(a)!,unit:'mg/dm³'};return null;}

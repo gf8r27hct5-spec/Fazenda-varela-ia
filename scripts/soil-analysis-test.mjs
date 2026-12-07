@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const src=await readFile(new URL('../src/lib/soil-analysis.ts',import.meta.url),'utf8');
+const {validSoilResult,soilPotassiumMg,soilDelta}=await import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString('base64'));
+const a={analyte:'k',unit:'cmolc/dm³',method:'Mehlich',value:.03,status:'measured'};
+assert.ok(Math.abs(soilPotassiumMg(a)-11.73)<1e-9);
+assert.equal(validSoilResult({...a,value:null}),false);
+assert.equal(validSoilResult({...a,status:'not_requested',value:null}),true);
+assert.equal(soilDelta(a,{...a,method:'other'},true),null);
+assert.equal(soilDelta(a,a,false),null);
+assert.equal(soilDelta(a,{...a,unit:'mg/dm³',value:23.46},true).unit,'mg/dm³');
+assert.equal(soilDelta({...a,analyte:'mo',unit:'%'},{...a,analyte:'mo',unit:'g/kg'},true),null);
+console.log('SOIL_ANALYSIS_TEST: PASS (7 assertions)');
