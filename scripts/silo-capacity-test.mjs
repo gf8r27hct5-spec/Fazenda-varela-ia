@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import ts from 'typescript';
 const src=await readFile(new URL('../src/lib/silo-capacity.ts',import.meta.url),'utf8');
 const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {siloCapacity,siloBalance,siloAutonomy,dailySiloSupply,supplyPerHead,forageCost,weightedForageValue,movingForageValue,forageLotCosts,consolidateForageCosts}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const {siloCapacity,siloBalance,siloAutonomy,dailySiloSupply,supplyPerHead,forageCost,weightedForageValue,movingForageValue,forageLotCosts,consolidateForageCosts,dailyDietCost}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
 assert.deepEqual(siloCapacity(30,6,1,null,600),{volume:180,kg:108000});
 assert.deepEqual(siloCapacity(null,null,null,100,650),{volume:100,kg:65000});
 assert.equal(siloCapacity(30,6,1,null,null).kg,null);
@@ -71,3 +71,8 @@ assert.equal(consolidateForageCosts(target,[sourceA,null])[0].cost,null);
 assert.equal(consolidateForageCosts(target,[sourceA,sourceA])[0].cost,null);
 assert.equal(consolidateForageCosts(target,[[{...sourceA[0],cost:-1}]]),null);
 console.log('CONSOLIDATED_FORAGE_TEST: PASS (4 assertions)');
+
+assert.deepEqual(dailyDietCost(200,[{cost:100,heads:100}],100),{supplementCost:100,total:300,perHead:3,consistent:true});
+assert.equal(dailyDietCost(200,[],100).total,null);
+assert.equal(dailyDietCost(200,[{cost:null,heads:100}],100).total,null);
+assert.equal(dailyDietCost(200,[{cost:100,heads:99}],100).perHead,null);

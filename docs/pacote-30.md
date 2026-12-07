@@ -8,3 +8,5 @@ Base: 70a3e30e0abff5ef29dc66c2cc30cf8c1c5f4acc
 6. Valorização gerencial do saldo por média móvel cronológica, perdas e fornecimentos baixados ao custo médio; bloqueio de custo desconhecido e ordem ambígua. Custos atuais recalculam histórico, sem contabilidade. Cinco testes preparados, execução pendente.
 7. Apropriação gerencial do custo médio móvel de fornecimentos por lote/data dentro de cada silo, sem duplicar despesa. Quatro testes preparados, execução pendente; consolidação entre silos ainda pendente.
 8. Consolidação de custo de silagem por lote/data entre silos, exigindo cobertura integral da quantidade fornecida; quatro testes preparados, não executados. Sem migração.
+9. Integração diária de custos registrados de silagem e suplementos por lote; ausência de registros não equivale a zero.
+10. Custo individual combinado condicionado à concordância das cabeças históricas entre registros. Quatro testes preparados, não executados. Não representa dieta completa.
