@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import ts from 'typescript';
 const src=await readFile(new URL('../src/lib/silo-capacity.ts',import.meta.url),'utf8');
 const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {siloCapacity,siloBalance,siloAutonomy,dailySiloSupply,supplyPerHead,forageCost,weightedForageValue,movingForageValue,forageLotCosts,consolidateForageCosts,dailyDietCost,recentForageDemand,forageStockForecast,forageReserve,feedingEconomics,harvestUnitCost,forageLossMetrics,simulateSiloTransfer,previewLatestMovementReversal}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const {siloCapacity,siloBalance,siloAutonomy,dailySiloSupply,supplyPerHead,forageCost,weightedForageValue,movingForageValue,forageLotCosts,consolidateForageCosts,dailyDietCost,recentForageDemand,forageStockForecast,forageReserve,feedingEconomics,harvestUnitCost,forageLossMetrics,simulateSiloTransfer,previewLatestMovementReversal,periodFeedingCost}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
 assert.deepEqual(siloCapacity(30,6,1,null,600),{volume:180,kg:108000});
 assert.deepEqual(siloCapacity(null,null,null,100,650),{volume:100,kg:65000});
 assert.equal(siloCapacity(30,6,1,null,null).kg,null);
@@ -114,3 +114,9 @@ assert.deepEqual(previewLatestMovementReversal(reversalRows,'b',[],'Erro de regi
 assert.equal(previewLatestMovementReversal(reversalRows,'a',[],'Erro de registro'),null);
 assert.equal(previewLatestMovementReversal(reversalRows,'b',['b'],'Erro de registro'),null);
 assert.equal(previewLatestMovementReversal(reversalRows,'b',[],'x'),null);
+
+const periodRows=[{lot:'a',day:'2026-12-01',cost:100},{lot:'a',day:'2026-12-02',cost:120}];
+assert.equal(periodFeedingCost(periodRows,'a','2026-12-01','2026-12-03').total,220);
+assert.equal(periodFeedingCost(periodRows,'a','2026-12-01','2026-12-04').total,null);
+assert.equal(periodFeedingCost([...periodRows,periodRows[0]],'a','2026-12-01','2026-12-03'),null);
+assert.equal(periodFeedingCost(periodRows,'a','2026-02-30','2026-12-03'),null);

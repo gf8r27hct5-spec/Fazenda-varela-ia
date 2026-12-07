@@ -26,3 +26,5 @@ Preparação da melhoria 21 (não contabilizada): função pura de simulação d
 Melhoria 21 parcial: interface de simulação de transferência usando saldos e valorização existentes; sem persistência. Não contabilizar até operação atômica e homologação.
 
 Preparação 22: prévia pura de estorno do último movimento ativo, com justificativa, proteção contra duplicidade e saldo negativo. Não autoriza persistência; ordem cronológica deve ser garantida pelo chamador, e vínculos históricos/colheitas/custos exigem validação transacional. Quatro testes preparados.
+
+24. Custo alimentar acumulado por lote e intervalo, subtotal conhecido separado de total com cobertura diária completa. Quatro testes preparados. Não inclui dias somente com suplemento nem comprova completude do trato. 21,22,23 ainda pendentes. Contagem declarada 21/30.
