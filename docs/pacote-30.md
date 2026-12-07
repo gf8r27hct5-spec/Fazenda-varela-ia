@@ -10,3 +10,5 @@ Base: 70a3e30e0abff5ef29dc66c2cc30cf8c1c5f4acc
 8. Consolidação de custo de silagem por lote/data entre silos, exigindo cobertura integral da quantidade fornecida; quatro testes preparados, não executados. Sem migração.
 9. Integração diária de custos registrados de silagem e suplementos por lote; ausência de registros não equivale a zero.
 10. Custo individual combinado condicionado à concordância das cabeças históricas entre registros. Quatro testes preparados, não executados. Não representa dieta completa.
+11. Média de fornecimento dos últimos sete dias encerrados, com cobertura diária explícita e bloqueio de dias ausentes.
+12. Previsão de autonomia consolidada e primeiro dia de insuficiência, condicionada à integridade dos saldos. Cinco testes preparados, não executados. Sem migração.

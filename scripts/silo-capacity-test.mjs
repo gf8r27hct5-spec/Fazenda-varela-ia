@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import ts from 'typescript';
 const src=await readFile(new URL('../src/lib/silo-capacity.ts',import.meta.url),'utf8');
 const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {siloCapacity,siloBalance,siloAutonomy,dailySiloSupply,supplyPerHead,forageCost,weightedForageValue,movingForageValue,forageLotCosts,consolidateForageCosts,dailyDietCost}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const {siloCapacity,siloBalance,siloAutonomy,dailySiloSupply,supplyPerHead,forageCost,weightedForageValue,movingForageValue,forageLotCosts,consolidateForageCosts,dailyDietCost,recentForageDemand,forageStockForecast}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
 assert.deepEqual(siloCapacity(30,6,1,null,600),{volume:180,kg:108000});
 assert.deepEqual(siloCapacity(null,null,null,100,650),{volume:100,kg:65000});
 assert.equal(siloCapacity(30,6,1,null,null).kg,null);
@@ -76,3 +76,9 @@ assert.deepEqual(dailyDietCost(200,[{cost:100,heads:100}],100),{supplementCost:1
 assert.equal(dailyDietCost(200,[],100).total,null);
 assert.equal(dailyDietCost(200,[{cost:null,heads:100}],100).total,null);
 assert.equal(dailyDietCost(200,[{cost:100,heads:99}],100).perHead,null);
+
+assert.equal(recentForageDemand([{day:'2026-12-06',kg:100}], '2026-12-06',2).average,null);
+assert.equal(recentForageDemand([{day:'2026-12-06',kg:100},{day:'2026-12-05',kg:200}], '2026-12-06',2).average,150);
+assert.equal(recentForageDemand([], '2026-02-30',7),null);
+assert.deepEqual(forageStockForecast(3000,1000,'2026-12-07'),{days:3,fullDays:3,firstShortDay:'2026-12-11'});
+assert.equal(forageStockForecast(3000,null,'2026-12-07'),null);
