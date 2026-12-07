@@ -7,3 +7,5 @@ Não publicar antes de 10 melhorias. Não aplicar SQL isoladamente.
 4. Comparação de laudos persistidos por área, profundidade, coleta, método e unidade; exclui correspondências ambíguas. Build pendente.
 
 5. Planejamento persistente de adubação por piquete, produto, dose, preço, duas datas e divisão 60/40 editável; RLS e backup preparados. SQL e build pendentes.
+
+6. Pesagem IA retroativa mantém peso atual quando há data posterior; atualiza data da última pesagem quando aplicável. Teste funcional pendente; não aplicar isoladamente.
