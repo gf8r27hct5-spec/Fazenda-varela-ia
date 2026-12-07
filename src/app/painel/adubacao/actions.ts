@@ -14,3 +14,11 @@ export async function recordFertilizer(form:FormData){
  if(error)redirect('/painel/adubacao?erro='+ (error.code==='23505'?'duplicado':error.message.includes('saldo disponível')?'saldo':error.message.includes('Área de aplicação')?'area':'registro')+'#historico');
  revalidatePath('/painel/adubacao');redirect('/painel/adubacao?salvo=1#historico');
 }
+
+export async function saveFertilizerPlan(form:FormData){
+ const {db,farm}=await farmContext(), t=(k:string)=>String(form.get(k)??'').trim(), n=(k:string)=>t(k)===''?NaN:Number(t(k));
+ const id=t('id'),piquete_id=t('piquete_id'),produto=t('produto'),area_ha=n('area_ha'),dose_kg_ha=n('dose'),preco_kg=n('preco'),primeira_pct=n('split'),primeira_data=t('primeira'),segunda_data=t('segunda');
+ if(!uuid(id)||!uuid(piquete_id)||!produto||produto.length>120||![area_ha,dose_kg_ha,preco_kg,primeira_pct].every(Number.isFinite)||area_ha<=0||dose_kg_ha<=0||preco_kg<0||primeira_pct<0||primeira_pct>100||!/^\d{4}-\d{2}-\d{2}$/.test(primeira_data)||!/^\d{4}-\d{2}-\d{2}$/.test(segunda_data)||segunda_data<primeira_data||t('confirmacao')!=='sim')redirect('/painel/adubacao?plano=erro#planos');
+ const {error}=await db.from('planos_adubacao').insert({id,fazenda_id:farm.id,piquete_id,produto,area_ha,dose_kg_ha,preco_kg,primeira_pct,primeira_data,segunda_data});
+ revalidatePath('/painel/adubacao');redirect('/painel/adubacao?plano='+ (error?'erro':'salvo')+'#planos');
+}
