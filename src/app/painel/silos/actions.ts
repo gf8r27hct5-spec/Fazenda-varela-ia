@@ -9,6 +9,7 @@ export async function registerSilo(f:FormData){
  let result;
  if(kind==='silo')result=await db.from('silos').insert({id,fazenda_id:farm.id,nome:text('nome'),tipo:text('tipo'),comprimento_m:num('comprimento_m'),largura_media_m:num('largura_media_m'),altura_media_m:num('altura_media_m'),volume_m3:num('volume_m3'),densidade_kg_m3:num('densidade_kg_m3'),observacoes:text('observacoes')||null});
  else if(kind==='movimento'){const silo=text('silo_id'),h=text('colheita_id'),l=text('lote_id');if(!uuid(silo)||h&&!uuid(h)||l&&!uuid(l))return fail();result=await db.from('movimentos_silagem').insert({id,fazenda_id:farm.id,silo_id:silo,tipo:text('tipo'),colheita_id:h||null,lote_id:l||null,data_movimento:text('data_movimento'),quantidade_kg:num('quantidade_kg'),observacoes:text('observacoes')||null});}
+ else if(kind==='cabecas'){const l=text('lote_id'),day=text('data_movimento'),heads=num('cabecas');if(!uuid(l)||heads===null||!Number.isSafeInteger(heads)||heads<=0)return fail();result=await db.from('silagem_cabecas_dia').insert({fazenda_id:farm.id,lote_id:l,data_trato:day,cabecas:heads});}
  else return fail();
  if(result.error)return fail();revalidatePath('/painel/silos');redirect('/painel/silos?salvo=1');
 }
