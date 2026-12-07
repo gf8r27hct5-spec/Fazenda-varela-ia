@@ -43,3 +43,5 @@ begin
  return new;
 end; $$;
 create trigger validar_analise_solo before insert on public.analises_solo for each row execute function private.validar_analise_solo();
+
+create unique index analises_solo_identidade_idx on public.analises_solo(fazenda_id,piquete_id,lower(trim(laboratorio)),lower(trim(amostra)),coalesce(coleta,entrada_lab,emissao),profundidade_inicio,profundidade_fim);

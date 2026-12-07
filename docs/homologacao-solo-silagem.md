@@ -1,0 +1,2 @@
+# Homologação 07/12/2026
+20 testes anteriores de solo e cabeças/dia aprovados em rollback. Mais 6 testes aprovados: chave natural do laudo com laboratório normalizado, criação própria de rascunho IA, bloqueio criação em outra fazenda, bloqueio finalização por outro autor, cancelamento próprio, bloqueio repetição. Índice testado em rollback; não instalado. Pendentes backup, interface autenticada, revisão de pesagem retroativa e classificação financeira IA, proteção de senhas. Sem promoção de produção.
