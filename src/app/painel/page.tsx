@@ -18,7 +18,7 @@ export default async function Dashboard(){
  db.from('piquetes').select('id,area_ha').eq('fazenda_id',farm.id).eq('ativo',true).limit(500),
  db.from('silos').select('id').eq('fazenda_id',farm.id).limit(500),
  db.from('colheitas_silagem').select('quantidade_kg').eq('fazenda_id',farm.id).gte('data_colheita',start).lt('data_colheita',end).limit(500),
- db.from('planos_adubacao').select('id,data_primeira,data_segunda').eq('fazenda_id',farm.id).limit(500)
+ db.from('planos_adubacao').select('id,primeira_data,segunda_data').eq('fazenda_id',farm.id).limit(500)
  ]);
  const complete=(i:number)=>!rural[i].error&&(rural[i].data?.length??0)<500;
  const plots=rural[0].data??[],harvest=rural[2].data??[];
