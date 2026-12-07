@@ -32,3 +32,5 @@ Preparação 22: prévia pura de estorno do último movimento ativo, com justifi
 23. Integração de pesagens pareadas com custo registrado de silagem e suplementos por período; exige coorte confirmada, cobertura integral, cabeças compatíveis e ganho positivo. Código preparado, compilação e testes integrados pendentes. 22/30.
 
 25 parcial: conferência manual de margem realizada com campos obrigatórios e confirmação contra duplicidade. Ainda falta vínculo automático com vendas e custos históricos. Não contabilizada.
+
+25: oito verificações adicionais de margem manual preparadas no teste existente; execução pendente. Contagem permanece 22/30.
