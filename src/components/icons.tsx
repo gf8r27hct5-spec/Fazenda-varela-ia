@@ -16,6 +16,11 @@ const paths: Record<string, React.ReactNode> = {
   camera:<><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3"/></>,
   back:<path d="m14 5-7 7 7 7"/>,
   logout:<><path d="M10 4H4v16h6m6-4 4-4-4-4m4 4H9"/></>,
+  sprout:<><path d="M12 21v-9M12 15C5 15 3 10 3 5c6 0 9 4 9 10ZM12 12c0-5 3-8 9-9 0 6-3 9-9 9Z"/></>,
+  wheat:<><path d="m4 21 13-13M9 16C3 15 3 10 4 7c4 1 6 4 5 9ZM13 12c-1-5 1-8 5-10 2 5 0 8-5 10ZM9 16c5 1 8-1 11-5-5-2-8 0-11 5Z"/></>,
+  users:<><circle cx="9" cy="7" r="3"/><path d="M2 21v-3a7 7 0 0 1 14 0v3M16 4a3 3 0 0 1 0 6M18 14a5 5 0 0 1 4 5v2"/></>,
+  tractor:<><circle cx="6" cy="17" r="4"/><circle cx="18" cy="18" r="3"/><path d="M4 13V4h8l3 9h5v2M8 4v9M10 17h5M18 13V8"/></>,
+  settings:<><circle cx="12" cy="12" r="3"/><path d="m10 3-1 3-3 1-3 3 2 2-1 4 3 3 3-1 2 3 3-1 1-3 4-1 1-4-3-2V6l-4-2-2 2Z"/></>,
   dots:<><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
 };
 export function Icon({name,size=20,...props}:SVGProps<SVGSVGElement>&{name:string;size?:number}) {return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{paths[name]||paths.spark}</svg>}
