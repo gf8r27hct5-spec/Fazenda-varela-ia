@@ -17,3 +17,5 @@ export function dailySiloSupply(rows:{tipo:unknown;lote_id:unknown;data_moviment
 export function supplyPerHead(kg:number,heads:number){return Number.isFinite(kg)&&kg>=0&&Number.isSafeInteger(heads)&&heads>0?kg/heads:null;}
 
 export function forageCost(cost:number,harvestKg:number,lossPercent:number,kgPerHead:number,heads:number){if(![cost,harvestKg,lossPercent,kgPerHead,heads].every(Number.isFinite)||cost<0||harvestKg<=0||lossPercent<0||lossPercent>=100||kgPerHead<0||!Number.isSafeInteger(heads)||heads<=0)return null;const usableKg=harvestKg*(1-lossPercent/100),unitCost=cost/usableKg,headDaily=unitCost*kgPerHead,lotDaily=headDaily*heads;return [usableKg,unitCost,headDaily,lotDaily].every(Number.isFinite)?{usableKg,unitCost,headDaily,lotDaily}:null;}
+
+export function weightedForageValue(entries:{kg:number;unitCost:number|null}[]){let kg=0,value=0;for(const e of entries){if(!Number.isFinite(e.kg)||e.kg<=0||e.unitCost===null||!Number.isFinite(e.unitCost)||e.unitCost<0)return null;kg+=e.kg;value+=e.kg*e.unitCost;}return kg>0&&Number.isFinite(kg)&&Number.isFinite(value)?{kg,value,unitCost:value/kg}:null;}
