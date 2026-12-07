@@ -9,3 +9,5 @@ export function siloBalance(rows:{tipo:string;quantidade_kg:unknown}[]){
  for(const r of rows){const kg=Number(r.quantidade_kg);if(!Number.isFinite(kg)||kg<=0)return null; if(r.tipo==='saldo_inicial'||r.tipo==='colheita')incoming+=kg;else if(r.tipo==='fornecimento')feed+=kg;else if(r.tipo==='perda')loss+=kg;else return null;}
  return {incoming,feed,loss,balance:incoming-feed-loss};
 }
+
+export function siloAutonomy(balance:number,heads:number,kgPerHead:number){if(!Number.isFinite(balance)||balance<0||!Number.isSafeInteger(heads)||heads<=0||!Number.isFinite(kgPerHead)||kgPerHead<=0)return null;const daily=heads*kgPerHead;if(!Number.isFinite(daily)||daily<=0)return null;const days=balance/daily;return Number.isFinite(days)?{daily,days,fullDays:Math.floor(days)}:null;}
