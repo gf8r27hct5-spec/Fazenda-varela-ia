@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import ts from 'typescript';
 const src=await readFile(new URL('../src/lib/silo-capacity.ts',import.meta.url),'utf8');
 const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {siloCapacity,siloBalance,siloAutonomy,dailySiloSupply,supplyPerHead,forageCost,weightedForageValue,movingForageValue,forageLotCosts,consolidateForageCosts,dailyDietCost,recentForageDemand,forageStockForecast,forageReserve,feedingEconomics}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const {siloCapacity,siloBalance,siloAutonomy,dailySiloSupply,supplyPerHead,forageCost,weightedForageValue,movingForageValue,forageLotCosts,consolidateForageCosts,dailyDietCost,recentForageDemand,forageStockForecast,forageReserve,feedingEconomics,harvestUnitCost,forageLossMetrics}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
 assert.deepEqual(siloCapacity(30,6,1,null,600),{volume:180,kg:108000});
 assert.deepEqual(siloCapacity(null,null,null,100,650),{volume:100,kg:65000});
 assert.equal(siloCapacity(30,6,1,null,null).kg,null);
@@ -98,3 +98,9 @@ assert.equal(feedingEconomics(econ).lotMargin,110000);
 assert.equal(feedingEconomics({...econ,gmd:0}),null);
 assert.equal(feedingEconomics({...econ,days:1.5}),null);
 assert.equal(feedingEconomics({...econ,other:-1}),null);
+
+assert.equal(harvestUnitCost([{kg:60000},{kg:40000}],[20000,10000]),.3);
+assert.equal(harvestUnitCost([{kg:0}],[100]),null);
+assert.equal(harvestUnitCost([{kg:100}],[]),null);
+assert.deepEqual(forageLossMetrics({incoming:100,feed:50,loss:10,balance:40},3),{lossPct:10,lossKg:10,lossCost:3});
+assert.equal(forageLossMetrics({incoming:100,feed:50,loss:10,balance:30},3),null);

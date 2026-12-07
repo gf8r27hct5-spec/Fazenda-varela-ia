@@ -18,3 +18,5 @@ Base: 70a3e30e0abff5ef29dc66c2cc30cf8c1c5f4acc
 16. Margem econômica projetada por cabeça e lote com compra, alimentação e outros custos explícitos.
 17. Projeção de peso, receita, preço de equilíbrio e retorno até venda por kg vivo.
 18. Comparação editável de dois cenários com diferença de margem individual. Sete testes preparados, não executados. Sem migração; não substitui apuração real.
+19. Rateio gerencial proporcional à massa bruta total das colheitas de cada safra, sem duplicar custo por colheita; bloqueio quando limite de consulta atingido. Custos ainda recalculáveis, não fechamento contábil.
+20. Indicador de perdas registradas sobre entradas e custo estimado das perdas, sem nova despesa. Cinco testes preparados, não executados.
