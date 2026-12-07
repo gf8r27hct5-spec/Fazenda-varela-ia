@@ -6,3 +6,4 @@ Base: 70a3e30e0abff5ef29dc66c2cc30cf8c1c5f4acc
 4. Simulador alimentar aberto diretamente na safra com custo atribuído, produção e perdas previstas preenchidos; não assume perdas desconhecidas nem cria despesas. Teste de interface pendente; sem migração.
 5. Custo médio ponderado histórico das entradas por silo, com custos atribuídos à safra por kg bruto; bloqueia saldo inicial sem custo e dados incompletos. Não é valorização do saldo remanescente. Cinco testes preparados, execução pendente. Sem migração.
 6. Valorização gerencial do saldo por média móvel cronológica, perdas e fornecimentos baixados ao custo médio; bloqueio de custo desconhecido e ordem ambígua. Custos atuais recalculam histórico, sem contabilidade. Cinco testes preparados, execução pendente.
+7. Apropriação gerencial do custo médio móvel de fornecimentos por lote/data dentro de cada silo, sem duplicar despesa. Quatro testes preparados, execução pendente; consolidação entre silos ainda pendente.
