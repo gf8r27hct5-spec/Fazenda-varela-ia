@@ -38,3 +38,5 @@ Preparação 22: prévia pura de estorno do último movimento ativo, com justifi
 26 parcial: comparador manual de análises de solo com unidades explícitas e confirmação de comparabilidade. Persistência, histórico e testes pendentes. 22/30.
 
 26 parcial: catálogo tipado de analitos, validação de unidades, distinção de ausente e zero, conversão K e comparação condicionada a método e contexto. Sete testes preparados, não executados. Persistência pendente.
+
+26 parcial: SQL preparatório de histórico por piquete, datas independentes, profundidade, metadados e resultados JSON, acesso por proprietário e sem edição/exclusão autenticada. Validação dos analitos no banco, backup, interface e homologação pendentes. Não aplicado.
