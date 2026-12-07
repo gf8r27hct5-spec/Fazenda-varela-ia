@@ -9,3 +9,5 @@ Não publicar antes de 10 melhorias. Não aplicar SQL isoladamente.
 5. Planejamento persistente de adubação por piquete, produto, dose, preço, duas datas e divisão 60/40 editável; RLS e backup preparados. SQL e build pendentes.
 
 6. Pesagem IA retroativa mantém peso atual quando há data posterior; atualiza data da última pesagem quando aplicável. Teste funcional pendente; não aplicar isoladamente.
+
+7. Classificação manual do destino de custo na prévia IA, validada pela API e RPC, inclusive compra de estoque. Padrão revisar; receitas não classificadas. Migração 6 incorpora 7; build e testes funcionais pendentes.

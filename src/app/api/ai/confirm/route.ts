@@ -24,6 +24,10 @@ export async function POST(request:NextRequest){
   if(issues.length)return json({error:issues[0],...checked,warnings:[...checked.warnings,...issues],canConfirm:false},422);
   if(!checked.canConfirm)return json({error:'Revise os campos indicados antes de confirmar.',...checked},422);
   if(['venda','abate','morte'].includes(checked.fields.tipo)&&body.critical!==true)return json({error:'Confirme expressamente a saída do animal.'},422);
+  const expense=['despesa','conta_pagar','estoque_entrada'].includes(checked.fields.tipo);
+  const destination=body.destination??'revisar';
+  if(expense&&!['venda','outra_receita','investimento','fora_venda','revisar'].includes(destination))return json({error:'Destino do custo inválido.'},422);
+  checked.record.destino_custo_venda=expense?destination:'revisar';
   const {data,error}=await ctx.db.rpc('finalizar_registro_ia',{p_id:id,p_acao:'confirmar',p_dados:checked.record});
   if(error)return json({error:error.message.includes('já finalizado')?'Este registro já foi confirmado ou cancelado.':'Não foi possível salvar. Revise dados, vínculos e data.'},409);
   for(const path of ['/painel','/painel/financeiro','/painel/rebanho','/painel/pesagens','/painel/sanidade','/painel/leite','/painel/estoque','/painel/registrar'])revalidatePath(path);

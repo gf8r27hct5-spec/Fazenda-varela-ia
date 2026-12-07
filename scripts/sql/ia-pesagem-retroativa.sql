@@ -4,7 +4,7 @@ CREATE OR REPLACE FUNCTION public.finalizar_registro_ia(p_id uuid, p_acao text, 
  SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-declare r public.registros_ia%rowtype; v_operacao uuid; v_tipo text; v_animal uuid; v_lote uuid; v_item uuid; v_centro uuid; v_valor numeric; v_quantidade numeric; v_data date; v_estoque numeric;
+declare r public.registros_ia%rowtype; v_operacao uuid; v_tipo text; v_animal uuid; v_lote uuid; v_item uuid; v_centro uuid; v_valor numeric; v_quantidade numeric; v_data date; v_estoque numeric; v_destino text;
 begin
  select * into r from public.registros_ia where id=p_id for update;
  if r.id is null or r.usuario_id is distinct from auth.uid() or not private.usuario_tem_acesso_fazenda(r.fazenda_id) then raise exception 'Rascunho não encontrado'; end if;
@@ -15,6 +15,9 @@ begin
  end if;
  if p_acao <> 'confirmar' or jsonb_typeof(p_dados)<>'object' then raise exception 'Ação inválida'; end if;
  v_tipo=p_dados->>'tipo';
+ v_destino=coalesce(p_dados->>'destino_custo_venda','revisar');
+ if v_destino not in ('venda','outra_receita','investimento','fora_venda','revisar') then raise exception 'Destino inválido'; end if;
+ if v_tipo not in ('despesa','conta_pagar','estoque_entrada') then v_destino='revisar'; end if;
  if v_tipo not in ('despesa','receita','conta_pagar','pesagem_animal','pesagem_lote','sanidade','leite_total','leite_vaca','estoque_entrada','estoque_saida','venda','abate','morte','parto','prenhez','observacao','mover_lote') then raise exception 'Tipo inválido'; end if;
  if nullif(p_dados->>'data','') is null then raise exception 'Data obrigatória'; end if;
  v_data=(p_dados->>'data')::date;
@@ -37,8 +40,8 @@ begin
    select id into v_centro from public.centros_custo where fazenda_id=r.fazenda_id and lower(nome)=lower(p_dados->>'centro') and ativo limit 1;
    if v_centro is null then insert into public.centros_custo(fazenda_id,nome) values(r.fazenda_id,p_dados->>'centro') returning id into v_centro; end if;
   end if;
-  insert into public.transacoes(fazenda_id,tipo,valor,descricao,categoria,data_competencia,status,fornecedor_cliente,centro_custo_id,lote_id,origem)
-  values(r.fazenda_id,case when v_tipo='receita' then 'receita' else 'despesa' end,v_valor,left(p_dados->>'descricao',180),coalesce(nullif(p_dados->>'categoria',''),'Outros'),v_data,case when v_tipo='conta_pagar' then 'pendente' else 'pago' end,nullif(p_dados->>'pessoa',''),v_centro,v_lote,'ia') returning id into v_operacao;
+  insert into public.transacoes(fazenda_id,tipo,valor,descricao,categoria,data_competencia,status,fornecedor_cliente,centro_custo_id,lote_id,origem,destino_custo_venda)
+  values(r.fazenda_id,case when v_tipo='receita' then 'receita' else 'despesa' end,v_valor,left(p_dados->>'descricao',180),coalesce(nullif(p_dados->>'categoria',''),'Outros'),v_data,case when v_tipo='conta_pagar' then 'pendente' else 'pago' end,nullif(p_dados->>'pessoa',''),v_centro,v_lote,'ia',v_destino) returning id into v_operacao;
  elsif v_tipo in ('pesagem_animal','pesagem_lote') then
   if v_quantidade is null or v_tipo='pesagem_animal' and (v_animal is null or not exists(select 1 from public.animais where id=v_animal and sistema='corte')) or v_tipo='pesagem_lote' and v_lote is null then raise exception 'Peso e animal ou lote obrigatórios'; end if;
   insert into public.pesagens(fazenda_id,animal_id,lote_id,data_pesagem,peso_kg,observacoes,responsavel)
@@ -73,8 +76,8 @@ begin
   values(r.fazenda_id,v_item,case when v_tipo='estoque_entrada' then 'entrada' else 'saida' end,v_quantidade,v_valor,v_data,nullif(p_dados->>'descricao','')) returning id into v_operacao;
   update public.estoque set quantidade_atual=v_estoque+case when v_tipo='estoque_entrada' then v_quantidade else -v_quantidade end where id=v_item;
   if v_tipo='estoque_entrada' and v_valor>0 then
-   insert into public.transacoes(fazenda_id,tipo,categoria,descricao,valor,data_competencia,status,origem)
-   values(r.fazenda_id,'despesa',coalesce(nullif(p_dados->>'categoria',''),'Estoque'),'Compra: '||left(p_dados->>'item',120),v_valor,v_data,'pago','ia');
+   insert into public.transacoes(fazenda_id,tipo,categoria,descricao,valor,data_competencia,status,origem,destino_custo_venda)
+   values(r.fazenda_id,'despesa',coalesce(nullif(p_dados->>'categoria',''),'Estoque'),'Compra: '||left(p_dados->>'item',120),v_valor,v_data,'pago','ia',v_destino);
   end if;
  elsif v_tipo in ('venda','abate','morte') then
   if v_animal is null or not exists(select 1 from public.animais where id=v_animal and sistema='corte') or v_tipo<>'morte' and coalesce(v_valor,0)<=0 then raise exception 'Animal e valor da saída obrigatórios'; end if;
