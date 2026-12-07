@@ -14,3 +14,7 @@ Base: 70a3e30e0abff5ef29dc66c2cc30cf8c1c5f4acc
 12. Previsão de autonomia consolidada e primeiro dia de insuficiência, condicionada à integridade dos saldos. Cinco testes preparados, não executados. Sem migração.
 13. Estoque de segurança e ponto de reposição parametrizados pela demanda registrada.
 14. Planejador de reposição com estoque alvo, quantidade necessária e alerta de insuficiência antes da entrega. Prazos iniciais editáveis 30/15/30 dias, não recomendações agronômicas. Seis testes preparados, não executados. Sem migração.
+15. Simulação de custo alimentar por kg de ganho previsto (não medido).
+16. Margem econômica projetada por cabeça e lote com compra, alimentação e outros custos explícitos.
+17. Projeção de peso, receita, preço de equilíbrio e retorno até venda por kg vivo.
+18. Comparação editável de dois cenários com diferença de margem individual. Sete testes preparados, não executados. Sem migração; não substitui apuração real.
