@@ -12,3 +12,5 @@ Base: 70a3e30e0abff5ef29dc66c2cc30cf8c1c5f4acc
 10. Custo individual combinado condicionado à concordância das cabeças históricas entre registros. Quatro testes preparados, não executados. Não representa dieta completa.
 11. Média de fornecimento dos últimos sete dias encerrados, com cobertura diária explícita e bloqueio de dias ausentes.
 12. Previsão de autonomia consolidada e primeiro dia de insuficiência, condicionada à integridade dos saldos. Cinco testes preparados, não executados. Sem migração.
+13. Estoque de segurança e ponto de reposição parametrizados pela demanda registrada.
+14. Planejador de reposição com estoque alvo, quantidade necessária e alerta de insuficiência antes da entrega. Prazos iniciais editáveis 30/15/30 dias, não recomendações agronômicas. Seis testes preparados, não executados. Sem migração.
