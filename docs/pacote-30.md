@@ -30,3 +30,5 @@ Preparação 22: prévia pura de estorno do último movimento ativo, com justifi
 24. Custo alimentar acumulado por lote e intervalo, subtotal conhecido separado de total com cobertura diária completa. Quatro testes preparados. Não inclui dias somente com suplemento nem comprova completude do trato. 21,22,23 ainda pendentes. Contagem declarada 21/30.
 
 23. Integração de pesagens pareadas com custo registrado de silagem e suplementos por período; exige coorte confirmada, cobertura integral, cabeças compatíveis e ganho positivo. Código preparado, compilação e testes integrados pendentes. 22/30.
+
+25 parcial: conferência manual de margem realizada com campos obrigatórios e confirmação contra duplicidade. Ainda falta vínculo automático com vendas e custos históricos. Não contabilizada.

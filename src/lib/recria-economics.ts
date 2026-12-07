@@ -17,3 +17,5 @@ export function matchedGain(animals:Animal[],weights:Weight[]){
  }
  return {heads:animals.length,gain:known?gain:null,known,purchase:purchaseKnown?purchase:null,purchaseKnown};
 }
+
+export function realizedMargin(s:{revenue:number|null;purchase:number|null;operating:number|null;saleExpenses:number|null;confirmed:boolean}){const values=[s.revenue,s.purchase,s.operating,s.saleExpenses];if(!s.confirmed||values.some(v=>v===null||!Number.isFinite(v)||v<0))return null;const revenue=s.revenue!,cost=s.purchase!+s.operating!+s.saleExpenses!,margin=revenue-cost;if(!Number.isFinite(cost)||!Number.isFinite(margin))return null;return {revenue,cost,margin,marginPct:revenue>0?margin/revenue*100:null,returnPct:cost>0?margin/cost*100:null};}
