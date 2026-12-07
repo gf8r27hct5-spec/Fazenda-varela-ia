@@ -46,3 +46,5 @@ Preparação 22: prévia pura de estorno do último movimento ativo, com justifi
 27 parcial: planejamento por área cadastrada, dose prescrita, preço e divisão ajustável 60/40. Persistência e integração com estoque pendentes. Não contabilizada.
 
 26: rota /painel/solo, formulário de 32 analitos, action validada e histórico por fazenda com piquete. Código integrado à adubação. Pendente teste SQL, build, comparação histórica vinculada e anexos privados; não contar como finalizado.
+
+Autorização mais recente: antecipar preview para homologação antes de 30 melhorias. Incluído teste de solo no gate de build. Nenhuma migração definitiva autorizada por esta publicação de testes.
