@@ -22,3 +22,5 @@ Base: 70a3e30e0abff5ef29dc66c2cc30cf8c1c5f4acc
 20. Indicador de perdas registradas sobre entradas e custo estimado das perdas, sem nova despesa. Cinco testes preparados, não executados.
 
 Preparação da melhoria 21 (não contabilizada): função pura de simulação de transferência com conservação de massa e valor; três testes preparados. Operação persistente e estorno ainda pendentes.
+
+Melhoria 21 parcial: interface de simulação de transferência usando saldos e valorização existentes; sem persistência. Não contabilizar até operação atômica e homologação.
