@@ -5,7 +5,7 @@ export async function farmContext() {
   const db = await createClient();
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect('/');
-  const { data: farms, error } = await db.from('fazendas').select('id,nome,cidade,estado').order('criado_em').limit(1);
+  const { data: farms, error } = await db.from('fazendas').select('id,nome,cidade,estado,proprietario_id').order('criado_em').limit(1);
   if (error) throw new Error('Falha ao carregar a fazenda.');
   if (!farms?.length) redirect('/');
   return { db, farm: farms[0], user };
