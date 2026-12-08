@@ -60,11 +60,20 @@ export function allocateHistoricalCosts(events:HistoryEvent[],animalIds:string[]
  const first=parse(start),last=parse(end),day=86400000;
  if(!Number.isFinite(first)||!Number.isFinite(last)||last<first||last-first>366*day||!animalIds.length||new Set(animalIds).size!==animalIds.length||!costs.length||new Set(costs.map(c=>c.id)).size!==costs.length)return null;
  const known=new Set(animalIds),days=new Map<string,Map<string,string>>(),weights=new Map<string,Map<string,number>>();
- const grouped=new Map<string,HistoryEvent[]>();
+ const grouped=new Map<string,HistoryEvent[]>(),changedLots=new Map<string,Set<string>>();
  for(const e of events){if(!known.has(e.animalId))continue;const group=grouped.get(e.animalId)??[];group.push(e);grouped.set(e.animalId,group);}
  for(const id of animalIds){
   const rows=(grouped.get(id)??[]).map(e=>({...e,t:Date.parse(e.at)})).sort((a,b)=>a.t-b.t);
   if(!rows.length||rows.some((e,i)=>!Number.isFinite(e.t)||(i>0&&(e.t===rows[i-1].t||e.initial)))||(rows[0].initial&&rows[0].t>first+10800000))return null;
+  // Daily feed records have no feeding timestamp. Same-day membership changes make the recipients ambiguous even if the head count matches.
+  for(let j=0;j<rows.length;j++){
+   const event=rows[j],local=event.t-10800000,midnight=Math.floor(local/day)*day;
+   if(midnight<first||midnight>last||local===midnight)continue;
+   const prev=rows[j-1],before=prev?.status==='ativo'?(prev.lotId??''):null,after=event.status==='ativo'?(event.lotId??''):null;
+   if(before===after)continue;
+   const key=new Date(midnight).toISOString().slice(0,10),changed=changedLots.get(key)??new Set<string>();
+   if(before!==null)changed.add(before);if(after!==null)changed.add(after);changedLots.set(key,changed);
+  }
   let i=0;let state:typeof rows[number]|undefined;
   for(let t=first;t<=last;t+=day){
    while(i<rows.length&&rows[i].t<=t+10800000)state=rows[i++];
@@ -88,6 +97,8 @@ export function allocateHistoricalCosts(events:HistoryEvent[],animalIds:string[]
   }else{
    eligible=[...weights].map(([id,lots])=>({id,weight:c.lotId?lots.get(c.lotId)??0:[...lots.values()].reduce((n,v)=>n+v,0)})).filter(w=>w.weight>0);
   }
+  const changed=changedLots.get(c.day);
+  if(c.expectedHeads!==undefined&&changed?.size&&(!c.lotId||changed.has(c.lotId)||changed.has('')))return null;
   if(c.expectedHeads!==undefined&&(c.basis!=='day'||c.expectedHeads===null||!Number.isSafeInteger(c.expectedHeads)||c.expectedHeads<=0||eligible.length!==c.expectedHeads))return null;
   const allocated=allocateShared(c.cents,eligible);if(!allocated)return null;
   total+=c.cents;if(!valid(total))return null;
