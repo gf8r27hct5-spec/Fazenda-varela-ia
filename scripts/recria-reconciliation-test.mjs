@@ -25,3 +25,44 @@ assert.equal(splitCropExpense(100000,[100001],false),null);
 assert.equal(splitCropExpense(100000,[60000],true),null);
 assert.deepEqual(splitCropExpense(100000,[],true),{crop:0,remaining:0});
 console.log('RECRIA_RECONCILIATION: PASS (18 assertions)');
+
+
+// Integrated in-memory lifecycle fixture. No Supabase connection or real records.
+const load=async(path)=>{
+ const code=await readFile(new URL(path,import.meta.url),'utf8');
+ return import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString('base64'));
+};
+const {closedCohortMargin}=await load('../src/lib/recria-economics.ts');
+const {financialPeriod}=await load('../src/lib/recria-period.ts');
+const herd=[{id:'fixture-a',purchase:3000,revenue:4680,entryWeight:300,exitWeight:390},{id:'fixture-b',purchase:3000,revenue:4680,entryWeight:300,exitWeight:390}];
+const residence=[{animalId:'fixture-a',lotId:'x',startDay:0,endDay:45},{animalId:'fixture-a',lotId:'y',startDay:45,endDay:90},{animalId:'fixture-b',lotId:'x',startDay:0,endDay:90}];
+const historical=historicalAnimalDays(residence,0,90,true);
+assert.deepEqual(historical,[{id:'x',weight:135},{id:'y',weight:45}]);
+const sharedAllocation=allocateShared(20000,historical);
+assert.deepEqual(sharedAllocation,[{id:'x',cents:15000},{id:'y',cents:5000}]);
+const xHeads=allocateShared(15000,[{id:'fixture-a',weight:45},{id:'fixture-b',weight:90}]);
+assert.equal(xHeads.find(x=>x.id==='fixture-a').cents+5000,10000);
+assert.equal(xHeads.find(x=>x.id==='fixture-b').cents,10000);
+const feed=reconcileFeed([{id:'stock-purchase',cents:100000}],[{transactionId:'stock-purchase'}],[{id:'supp-x',cents:15000},{id:'supp-y',cents:5000}],true);
+assert.equal(feed.consumedCostCents,20000);
+assert.equal(feed.purchaseCashCents,100000);
+const crop=splitCropExpense(60000,[60000],false);
+assert.deepEqual(crop,{crop:60000,remaining:0});
+const forageConsumed=20000; // independently valued fixture; not a second purchase
+const directHealth=10000,directLabor=10000;
+const operating=feed.consumedCostCents+forageConsumed+directHealth+directLabor+sharedAllocation.reduce((n,r)=>n+r.cents,0);
+assert.equal(operating,80000);
+const finBase={data_competencia:'2026-12-01',status:'pago',data_pagamento:'2026-12-01',tipo:'despesa'};
+const fin=financialPeriod([{...finBase,id:'stock-purchase',valor:1000,destino_custo_venda:'venda'},{...finBase,id:'crop-production',valor:600,destino_custo_venda:'venda'},{...finBase,id:'health',valor:100,destino_custo_venda:'venda'},{...finBase,id:'labor',valor:100,destino_custo_venda:'venda'},{...finBase,id:'shared',valor:200,destino_custo_venda:'venda'},{...finBase,id:'investment',valor:500,destino_custo_venda:'investimento'}],'2026-12-01','2027-01-01');
+assert.equal(fin.expenses,250000);
+assert.equal(fin.selected,200000);
+assert.equal(fin.review,0);
+const result=closedCohortMargin({animals:herd,selectedCosts:operating/100,directSaleCosts:0,unresolvedCosts:0,reconciled:true});
+assert.equal(result.cost,6800);assert.equal(result.revenue,9360);assert.equal(result.margin,2560);
+assert.equal(result.marginPerHead,1280);assert.equal(result.gain,180);
+assert.ok(Math.abs(result.operatingPerKgGain-800/180)<1e-9);
+assert.ok(Math.abs(result.returnPct-2560/6800*100)<1e-9);
+assert.ok(Math.abs(result.breakEvenLiveKg-6800/780)<1e-9);
+assert.equal(closedCohortMargin({animals:herd,selectedCosts:operating/100,directSaleCosts:0,unresolvedCosts:1,reconciled:true}),null);
+assert.equal(closedCohortMargin({animals:herd,selectedCosts:null,directSaleCosts:0,unresolvedCosts:0,reconciled:true}),null);
+console.log('RECRIA_LIFECYCLE_FIXTURE: PASS');
