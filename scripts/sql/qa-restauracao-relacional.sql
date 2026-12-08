@@ -25,6 +25,7 @@ insert into public.transacoes(fazenda_id,tipo,valor,descricao,categoria,data_com
 s:=public.registrar_saida_corte(a,jsonb_build_object('tipo','venda','data_saida',d::text,'valor_venda','4680','peso_final','390','frete','100','outras_despesas','0'));
 insert into public.fechamentos_recria(fazenda_id,saida_id,suplemento,silagem,sanidade,mao_obra,demais_diretos,compartilhados,justificativa) values(f,s,20,30,100,50,0,0,'QA fechamento inicial');
 insert into public.fechamentos_recria(fazenda_id,saida_id,suplemento,silagem,sanidade,mao_obra,demais_diretos,compartilhados,justificativa) values(f,s,20,30,100,60,0,0,'QA revisao de fechamento');
+insert into public.revisoes_destino_alimentacao(fazenda_id,consumo_id,versao_anterior,destino_novo,justificativa) select f,id,0,'fora_venda','QA revisao de destino' from public.consumos_suplementacao where fazenda_id=f;
 perform set_config('qa.export',public.exportar_dados_fazenda(f)::text,true);
 end $fixture$;
 reset role;
@@ -54,7 +55,7 @@ begin
  update pg_temp.lotes set centro_custo_id=gen_random_uuid();
  exception when foreign_key_violation then blocked:=true;
 end;
-if not blocked or restored<>31 or populated<12 or relationships<45 or (select count(*) from pg_temp.fechamentos_recria)<>2 then raise exception 'Restauracao incompleta';end if;
+if not blocked or restored<>32 or populated<12 or relationships<45 or (select count(*) from pg_temp.revisoes_destino_alimentacao)<>1 or (select count(*) from pg_temp.fechamentos_recria)<>2 then raise exception 'Restauracao incompleta';end if;
 perform set_config('qa.restore.result',jsonb_build_object('tabelas_restauradas',restored,'tabelas_com_dados',populated,'registros_restaurados',total,'chaves_estrangeiras_validadas',relationships,'vinculo_invalido_bloqueado',blocked,'revisoes_preservadas',2)::text,true);
 end $restore$;
 select current_setting('qa.restore.result') as resultado;
