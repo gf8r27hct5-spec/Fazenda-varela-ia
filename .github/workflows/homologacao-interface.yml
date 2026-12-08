@@ -19,9 +19,8 @@ jobs:
           persist-credentials: false
       - name: Resolver atualizações sem executar scripts de pacotes
         run: |
-          npm install --package-lock-only --ignore-scripts --save-exact next@15.5.29
-          npm install --package-lock-only --ignore-scripts --save-dev --save-exact eslint-config-next@15.5.29
-          npm audit fix --package-lock-only --ignore-scripts || true
+          npm pkg set overrides.postcss=8.5.23
+          npm install --package-lock-only --ignore-scripts
           npm audit --omit=dev --audit-level=high || true
           npm audit --audit-level=high || true
       - name: Emitir apenas manifesto e lockfile para revisão
