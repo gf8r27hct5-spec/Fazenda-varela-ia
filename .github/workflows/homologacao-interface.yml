@@ -54,7 +54,9 @@ jobs:
       - name: Testes públicos
         env:
           QA_BROWSER_PACKAGE_JSON: ${{ runner.temp }}/qa-browser/package.json
-        run: node scripts/homologacao-browser.mjs
+        run: |
+          node scripts/fiscal-xml-browser-test.mjs
+          node scripts/homologacao-browser.mjs
   autenticado:
     name: "${{ startsWith(github.event.head_commit.message, 'test(qa): trigger isolated write suite') && 'Interface autenticada (QA, leitura e gravacao)' || 'Interface autenticada (conta QA, somente leitura)' }}"
     needs: [sem-sessao, dependencias]
