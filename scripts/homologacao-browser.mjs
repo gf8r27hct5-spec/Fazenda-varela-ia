@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {createHash} from 'node:crypto';
+const requireBrowser=createRequire(process.env.QA_BROWSER_PACKAGE_JSON || import.meta.url);
+const {chromium}=requireBrowser('playwright');
+const base='http://127.0.0.1:3000';
+const authenticated=process.argv.includes('--authenticated');
+const sizes=[{name:'celular',width:390,height:844},{name:'tablet',width:768,height:1024},{name:'desktop',width:1440,height:900}];
+const browser=await chromium.launch({headless:true});
+let current='inicialização',passed=0;
+async function check(name,fn){current=name;await fn();passed++;console.log('PASS '+name);}
+async function visible(locator){await locator.first().waitFor({state:'visible',timeout:20000});}
+async function open(page,path){const response=await page.goto(base+path,{waitUntil:'domcontentloaded',timeout:30000});assert.ok(response&&response.status()<400);assert.equal(new URL(page.url()).origin,base);}
+async function layout(page){await page.evaluate(()=>document.fonts.ready);const dimensions=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth}));assert.ok(dimensions.scroll<=dimensions.width+2);}
+async function loginPage(page){await visible(page.getByRole('heading',{name:'Bom ter você de volta.'}));await visible(page.locator('input[autocomplete="current-password"]'));await visible(page.getByRole('button',{name:/Entrar na fazenda/}));}
+async function protectedPage(page,path){await open(page,path);await loginPage(page);assert.equal(await page.locator('.app-header').count(),0);}
+try{
+ if(authenticated){
+  assert.ok(process.env.QA_EMAIL&&process.env.QA_PASSWORD&&process.env.QA_FARM_NAME,'Configure the dedicated QA environment.');
+ }
+ for(const size of sizes){
+  const context=await browser.newContext({viewport:{width:size.width,height:size.height},locale:'pt-BR',acceptDownloads:false});
+  const page=await context.newPage();
+  const errors=[];page.on('pageerror',e=>errors.push(e.name));
+  try{
+   await check(size.name+' login e responsividade',async()=>{await open(page,'/');await loginPage(page);await layout(page);});
+   await check(size.name+' cadastro e recuperação',async()=>{
+    await page.getByRole('link',{name:'Criar conta',exact:true}).click();await visible(page.getByRole('heading',{name:'Comece por aqui.'}));await layout(page);
+    await page.getByRole('link',{name:'Entrar',exact:true}).click();await loginPage(page);
+    await page.getByRole('link',{name:'Esqueci minha senha'}).click();await visible(page.getByRole('heading',{name:'Recupere seu acesso.'}));await layout(page);
+   });
+   await check(size.name+' rotas privadas sem sessão',async()=>{
+    for(const path of ['/painel','/painel/financeiro','/painel/custo-animal'])await protectedPage(page,path);
+    const res=await context.request.get(base+'/api/backup/exportar',{maxRedirects:0});assert.equal(res.status(),401);
+   });
+   if(authenticated){
+    await check(size.name+' login e isolamento da fazenda de teste',async()=>{
+     await open(page,'/');
+     await page.locator('input[autocomplete="username"]').fill(process.env.QA_EMAIL);
+     await page.locator('input[autocomplete="current-password"]').fill(process.env.QA_PASSWORD);
+     await page.getByRole('button',{name:/Entrar na fazenda/}).click();
+     await page.waitForURL('**/painel',{timeout:30000});
+     await visible(page.getByRole('heading',{name:'Visão geral da fazenda'}));
+     const farm=page.locator('.fv-summary strong');
+     await visible(farm);assert.equal((await farm.innerText()).trim(),process.env.QA_FARM_NAME.trim(),'Wrong farm: stop immediately.');
+     await layout(page);
+    });
+    await check(size.name+' navegação por gestão',async()=>{
+     await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('link',{name:'Gestão'}).click();
+     await visible(page.getByRole('heading',{name:'Gestão da propriedade'}));await layout(page);
+     await page.getByRole('link',{name:'Custos por animal',exact:true}).click();
+     await visible(page.getByRole('heading',{name:'Custo por animal'}));await layout(page);
+     await visible(page.getByRole('heading',{name:'Conciliação e rateio — prévia'}));
+     await visible(page.getByRole('heading',{name:'Fechamento conferido por venda'}));
+    });
+    await check(size.name+' filtros e validação do período',async()=>{
+     await page.locator('select[name="periodo"]').selectOption('personalizado');
+     await page.locator('input[name="inicio"]').fill('2026-01-01');
+     await page.locator('input[name="fim"]').fill('2025-12-31');
+     await page.getByRole('button',{name:'Calcular custo por animal'}).click();
+     await visible(page.getByRole('alert').filter({hasText:'Período inválido'}));
+     await page.locator('input[name="inicio"]').fill('2025-12-01');
+     await page.locator('input[name="fim"]').fill('2025-12-31');
+     await page.getByRole('button',{name:'Calcular custo por animal'}).click();
+     await visible(page.getByRole('heading',{name:'Custo médio por cabeça'}));
+     assert.equal(await page.getByRole('alert').filter({hasText:'Período inválido'}).count(),0);
+     await layout(page);
+    });
+    await check(size.name+' módulos principais',async()=>{
+     for(const path of ['/painel/financeiro','/painel/rebanho','/painel/estoque','/painel/consumo-suplementos','/painel/silos','/painel/leite']){
+      await open(page,path);await visible(page.locator('.app-header'));await visible(page.locator('h1'));await layout(page);
+     }
+    });
+    await check(size.name+' integridade do backup sem armazenar conteúdo',async()=>{
+     const res=await context.request.get(base+'/api/backup/exportar',{maxRedirects:0});
+     assert.equal(res.status(),200);assert.ok(res.headers()['cache-control'].includes('no-store'));
+     const envelope=await res.json();assert.equal(createHash('sha256').update(envelope.payload).digest('hex'),envelope.sha256);
+    });
+    await check(size.name+' logout e proteção restaurada',async()=>{
+     await page.getByTitle('Sair da conta').click();await loginPage(page);await protectedPage(page,'/painel/custo-animal');
+    });
+   }
+   await check(size.name+' ausência de erros JavaScript não tratados',async()=>assert.equal(errors.length,0));
+  }finally{await context.close();}
+ }
+ console.log('HOMOLOGACAO_BROWSER: PASS ('+passed+' verificações; '+(authenticated?'autenticado somente leitura':'sem sessão')+')');
+}catch{
+ // Never dump Playwright errors, URLs, credentials, HTML, storage state or private farm data.
+ console.error('HOMOLOGACAO_BROWSER: FAIL em '+current+'; '+passed+' verificações aprovadas.');
+ process.exitCode=1;
+}finally{await browser.close();}
