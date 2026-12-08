@@ -27,3 +27,20 @@ export function individualMargin(s:{purchase:number|null;revenue:number|null;dir
  const cost=s.purchase!+s.direct!+s.allocated!;if(!valid(cost))return null;
  return {costCents:cost,marginCents:s.revenue!-cost,marginPct:s.revenue!>0?(s.revenue!-cost)/s.revenue!*100:null};
 }
+
+ // Whole-day snapshots at local midnight (Belém UTC-03). Partial days are excluded.
+export function auditedDailyWeights(events:{animalId:string;lotId:string|null;status:string|null;at:string;initial:boolean}[],animalIds:string[],start:string,end:string){
+ const day=86400000, first=Date.parse(start+'T00:00:00-03:00'),last=Date.parse(end+'T00:00:00-03:00');
+ if(!Number.isFinite(first)||!Number.isFinite(last)||last<first||last-first>366*day||!animalIds.length||new Set(animalIds).size!==animalIds.length)return null;
+ const totals=new Map<string,number>();
+ for(const id of animalIds){
+ const rows=events.filter(e=>e.animalId===id).map(e=>({...e,t:Date.parse(e.at)})).sort((a,b)=>a.t-b.t);
+ if(!rows.length||rows.some((e,i)=>!Number.isFinite(e.t)||(i>0&&e.t===rows[i-1].t))||(rows[0].initial&&rows[0].t>first))return null;
+ let i=0;let state:typeof rows[number]|undefined;
+ for(let t=first;t<=last;t+=day){
+ while(i<rows.length&&rows[i].t<=t)state=rows[i++];
+ if(state?.status==='ativo'){if(!state.lotId)return null;totals.set(state.lotId,(totals.get(state.lotId)||0)+1);}
+ }
+ }
+ return [...totals].map(([id,weight])=>({id,weight}));
+}
