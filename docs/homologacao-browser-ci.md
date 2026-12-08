@@ -11,3 +11,6 @@ Use exclusivamente uma conta de teste que possua uma fazenda independente. Não 
 O job autenticado compila localmente o candidato com a configuração pública do projeto, entra pela interface oficial, verifica o nome da fazenda antes de consultar os módulos, navega e valida os filtros, confere o checksum do backup em memória e encerra a sessão. Não cria ou exclui registros; a validação de gravação exige uma fixture isolada e separada. Não publica traces, screenshots com dados privados, cookies, senhas ou backup.
 ## Limites e liberação
 Este workflow testa o candidato local, não o deployment protegido da Vercel. Confirme também o build e a proteção da URL de preview do mesmo commit, além de validar operações de gravação em fazenda fictícia e a recuperação integral da infraestrutura. Não promover automaticamente. Não contornar as proteções de credenciais se o plano não permitir ambiente protegido; usar homologação manual em navegador comum com a conta de teste.
+
+## Ativação assistida
+Em 08/12/2026, a configuração do ambiente Homologação, secrets de QA, variável da fazenda, proteção da branch e variável de ativação foi realizada pelo proprietário. O primeiro teste autenticado permanece condicionado à aprovação manual do candidato e ao resultado efetivo do workflow; nenhuma credencial deve ser exibida ou recuperada.
