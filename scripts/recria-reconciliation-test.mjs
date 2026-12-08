@@ -220,3 +220,11 @@ assert.equal(customCostPeriod('2026-12-08','2025-01-01','2026-12-01'),null);
 assert.equal(referenceCoversCycle({...refCost,start:'2026-09-01'},sourceAnimal,sourceExit),false);
 assert.equal(referenceCoversCycle({...refCost,end:'2026-12-02'},sourceAnimal,sourceExit),false);
 console.log('RECRIA_EXACT_CYCLE: PASS (7 assertions)');
+
+const dailyFeed={id:'feed-check',day:'2026-12-02',cents:200,lotId:'x',animalId:null,basis:'day',expectedHeads:2};
+assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[dailyFeed],'2026-12-01','2026-12-04').totalCents,200);
+assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...dailyFeed,expectedHeads:1}],'2026-12-01','2026-12-04'),null);
+assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...dailyFeed,expectedHeads:null}],'2026-12-01','2026-12-04'),null);
+assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...dailyFeed,expectedHeads:0}],'2026-12-01','2026-12-04'),null);
+assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...dailyFeed,basis:'period'}],'2026-12-01','2026-12-04'),null);
+console.log('RECRIA_FEED_HEADCOUNT: PASS (5 assertions)');
