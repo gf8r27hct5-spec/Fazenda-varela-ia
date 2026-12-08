@@ -156,7 +156,7 @@ console.log('RECRIA_CLOSING_REFERENCES: PASS (13 assertions)');
  const view=compModule.exports.RecriaClosing;
  const salesFixture=[{id:'sale-a',animal_id:'a',lote_id:'x',tipo:'venda',data_saida:'2026-12-01',valor_venda:4680,frete:100,outras_despesas:0}];
  const animalsFixture=[{id:'a',identificacao:'QA brinco',data_entrada:'2026-09-02',valor_compra:3000}];
- const baseProps={exits:salesFixture,animals:animalsFixture,lots:[{id:'x',nome:'QA lote'}],rows:[]};
+ const baseProps={canConfirm:true,exits:salesFixture,animals:animalsFixture,lots:[{id:'x',nome:'QA lote'}],rows:[]};
  const render=props=>renderToStaticMarkup(React.createElement(view,props));
  const noSales=render({...baseProps,exits:[]});
  assert.ok(noSales.includes('Nenhuma venda, abate ou morte registrada'));
@@ -171,7 +171,10 @@ console.log('RECRIA_CLOSING_REFERENCES: PASS (13 assertions)');
  const closedHTML=render({...baseProps,rows:[{...closingBase,id:'r1',justificativa:'QA primeira revisão'},{...revised,id:'r2',justificativa:'QA revisão atual'}]});
  assert.ok(closedHTML.includes('Conferido v2')&&closedHTML.includes('1270.00')&&closedHTML.includes('Rentabilidade anual conferida')&&closedHTML.includes('Revisões anteriores'));
  assert.ok(render({...baseProps,animals:[{...animalsFixture[0],valor_compra:null}]}).includes('Ficha ou saída com valor ausente'));
- console.log('RECRIA_CLOSING_COMPONENT: PASS');
+ const readOnly=render({...baseProps,canConfirm:false});
+ assert.ok(readOnly.includes('Consulta somente leitura')&&!readOnly.includes('name="confirmacao"')&&!readOnly.includes('Confirmar fechamento'));
+ assert.ok(render({...baseProps,canConfirm:false,rows:[{...closingBase,id:'r1',justificativa:'QA primeira revisão'}]}).includes('Conferido v1'));
+ console.log('RECRIA_CLOSING_COMPONENT: PASS (including owner-only UI)');
 
 
 const {feedRecoveryDecision}=await load('../src/lib/recria-reconciliation.ts');
