@@ -1,3 +1,4 @@
+import {RecriaClosing} from '@/components/recria-closing';
 import {CostReconciliationPreview} from '@/components/cost-reconciliation-preview';
 import {RecriaPeriodReview} from '@/components/recria-period-review';
 import {LotMarginPreview} from '@/components/lot-margin-preview';
@@ -8,14 +9,15 @@ import { farmContext, money, date, number } from '@/lib/farm';
 import { animalCostSnapshot, costPeriod, type CostScope } from '@/lib/animal-cost';
 export const dynamic='force-dynamic';
 type Row=Record<string,unknown>;
-export default async function AnimalCosts({searchParams}:{searchParams:Promise<{periodo?:string;atividade?:string;regime?:string;destino?:string}>}){
+export default async function AnimalCosts({searchParams}:{searchParams:Promise<{periodo?:string;atividade?:string;regime?:string;destino?:string;fechamento?:string}>}){
  const q=await searchParams,{db,farm}=await farmContext();
  const selected=q.destino==='venda';const scope:CostScope=selected?'corte':q.atividade==='corte'||q.atividade==='leite'?q.atividade:'geral',mode=q.regime==='caixa'?'caixa':'competencia',period=['mes','30','90','180'].includes(q.periodo||'')?q.periodo!:'30';
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Belem',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),range=costPeriod(today,period);
  const read=async(table:string,columns:string)=>{const out:Row[]=[];for(let offset=0;;offset+=500){const r=await db.from(table).select(columns).eq('fazenda_id',farm.id).order('id').range(offset,offset+499);if(r.error)throw new Error('Consulta indisponível');out.push(...((r.data||[]) as unknown as Row[]));if((r.data||[]).length<500)return out;}};
  const data=await Promise.all([read('animais','id,sistema,status'),read('transacoes','id,tipo,categoria,valor,centro_custo_id,status,data_competencia,data_pagamento,destino_custo_venda,aquisicao_animal,origem'),read('centros_custo','id,nome')]).catch(()=>null);
- const lotData=await Promise.all([read('lotes','id,nome,sistema'),read('animais','id,identificacao,lote_id,sistema,status,valor_compra'),read('saidas_corte','id,lote_id,animal_id,tipo,valor_venda,frete,outras_despesas'),read('transacoes','id,lote_id,animal_id,tipo,status,valor,aquisicao_animal,origem,destino_custo_venda,data_competencia')]).catch(()=>null);
+ const lotData=await Promise.all([read('lotes','id,nome,sistema'),read('animais','id,identificacao,lote_id,sistema,status,valor_compra,data_entrada,peso_entrada'),read('saidas_corte','id,lote_id,animal_id,tipo,valor_venda,frete,outras_despesas,data_saida,peso_final'),read('transacoes','id,lote_id,animal_id,tipo,status,valor,aquisicao_animal,origem,destino_custo_venda,data_competencia')]).catch(()=>null);
  const feedData=await Promise.all([read('movimentacoes_estoque','id,tipo,transacao_id'),read('consumos_suplementacao','id,lote_id,data_consumo,custo_total'),read('historico_lotes_animais','id,animal_id,lote_novo,status_novo,registrado_em,origem'),read('movimentos_silagem','id,silo_id,colheita_id,lote_id,tipo,data_movimento,quantidade_kg,criado_em'),read('colheitas_silagem','id,safra_id,quantidade_kg'),read('custos_silagem','id,safra_id,transacao_id,valor_atribuido')]).catch(()=>null);
+ const closingData=await read('fechamentos_recria','*').catch(()=>null);
  const result=data?animalCostSnapshot(data[0],data[1],data[2],range,scope,mode,selected?'venda':'todos'):null;
  return <AppShell farm={farm} active="Financeiro"><Link className="back-link" href="/painel/financeiro">← Financeiro</Link><Heading eyebrow="Indicadores gerenciais · Fazenda Varela IA" title="Custo por animal"/><p className="section-note">Consulta independente. Nenhum valor é gravado ou enviado ao simulador de comercialização.</p>
  <Card><form method="get" action="/painel/custo-animal" className="entry-form"><label>Período<select name="periodo" defaultValue={period}><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="180">Últimos 180 dias</option><option value="mes">Mês atual até hoje</option></select></label><label>Atividade<select name="atividade" defaultValue={scope}><option value="geral">Toda a fazenda</option><option value="corte">Gado de corte</option><option value="leite">Gado de leite</option></select></label><label>Regime<select name="regime" defaultValue={mode}><option value="competencia">Despesas registradas (pagas e pendentes)</option><option value="caixa">Somente pagamentos efetivos com data</option></select></label><label>Custos considerados<select name="destino" defaultValue={selected?"venda":"todos"}><option value="todos">Todas as despesas da atividade</option><option value="venda">Somente selecionados para venda (corte)</option></select></label><button type="submit">Calcular custo por animal</button></form></Card>
@@ -25,5 +27,6 @@ export default async function AnimalCosts({searchParams}:{searchParams:Promise<{
  {lotData?<LotMarginPreview lots={lotData[0].filter(l=>l.sistema==='corte')} animals={lotData[1]} exits={lotData[2]} transactions={lotData[3]}/>:<Card><p>Prévia por lote indisponível.</p></Card>}
  {lotData&&feedData?<CostReconciliationPreview lots={lotData[0]} animals={lotData[1]} transactions={lotData[3]} movements={feedData[0]} consumption={feedData[1]} history={feedData[2]} silage={feedData[3]} harvests={feedData[4]} forageCosts={feedData[5]} start={range.start} end={range.end}/>:<Card><p>Conciliação indisponível.</p></Card>}
  {data&&<RecriaPeriodReview rows={data[1]} today={today}/>}
+ {lotData&&closingData?<RecriaClosing exits={lotData[2]} animals={lotData[1]} lots={lotData[0]} rows={closingData} status={q.fechamento}/>:<Card><p>Fechamento conferido indisponível.</p></Card>}
  <RealizedMarginReview/></AppShell>
 }
