@@ -1,10 +1,11 @@
 'use client';
 import { useState } from 'react';
+import { reviewFiscalReference } from '@/lib/fiscal-key';
 import { destinations,destinationLabels,type SaleDestination } from '@/lib/sale-cost-classification';
 
 type Item={descricao:string;quantidade:number|null;unidade:string|null;valor:number|null;categoria:string;centro:'corte'|'leite'|'geral';destino_custo_venda?:SaleDestination};
-type Draft={fornecedor:string|null;numero_documento?:string|null;data:string|null;vencimento:string|null;pagamento?:string;total:number|null;status:'pago'|'pendente'|'desconhecido';itens:Item[];alertas:string[]};
-type Preview={draft:Draft;hash:string;expires:number;token:string};
+type Draft={fornecedor:string|null;numero_documento?:string|null;referencia_fiscal?:string;data:string|null;vencimento:string|null;pagamento?:string;total:number|null;status:'pago'|'pendente'|'desconhecido';itens:Item[];alertas:string[]};
+type Preview={draft:Draft;hash:string;expires:number;token:string;fiscalEnabled?:boolean};
 const brl=(n:number)=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 async function readImage(file:File){
  const url=URL.createObjectURL(file);
@@ -24,7 +25,7 @@ export function ReceiptForm(){
  const [preview,setPreview]=useState<Preview|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[confirmed,setConfirmed]=useState(false),[duplicateWarning,setDuplicateWarning]=useState(false),[duplicateReviewed,setDuplicateReviewed]=useState(false);
  const draft=preview?.draft;
  function patch(values:Partial<Draft>){setPreview(p=>p?{...p,draft:{...p.draft,...values}}:null);setConfirmed(false);setDuplicateWarning(false);setDuplicateReviewed(false)}
- function itemPatch(index:number,values:Partial<Item>){setPreview(p=>p?{...p,draft:{...p.draft,itens:p.draft.itens.map((item,i)=>i===index?{...item,...values}:item)}}:null);setConfirmed(false)}
+ function itemPatch(index:number,values:Partial<Item>){setPreview(p=>p?{...p,draft:{...p.draft,itens:p.draft.itens.map((item,i)=>i===index?{...item,...values}:item)}}:null);setConfirmed(false);setDuplicateWarning(false);setDuplicateReviewed(false)}
  async function scan(file:File){
   setBusy(true);setMessage('');setPreview(null);setConfirmed(false);setDuplicateWarning(false);setDuplicateReviewed(false);
   try{
@@ -39,19 +40,28 @@ export function ReceiptForm(){
   try{
    const response=await fetch('/api/ai/receipt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...preview,confirmar:true,duplicidadeRevisada:duplicateReviewed})}),result=await response.json();
    if(!response.ok){if(result.revisarDuplicidade===true){setDuplicateWarning(true);setDuplicateReviewed(false);setConfirmed(false);}throw new Error(result.error||'Falha ao salvar.');}
-   setPreview(null);setConfirmed(false);setMessage(result.itens+' itens registrados no financeiro, total '+brl(result.total)+'.');
+   setPreview(null);setConfirmed(false);setMessage(result.itens+' itens registrados no financeiro, total '+brl(result.total)+'.'+(result.notaId?' Documento digital vinculado.':''));
   }catch(e){setMessage(e instanceof Error?e.message:'Não foi possível salvar.')}finally{setBusy(false)}
  }
  const total=draft?.itens.reduce((a,i)=>a+Math.round((i.valor||0)*100),0)||0;
  const matches=!!draft&&draft.total!==null&&Math.round(draft.total*100)===total&&total>0;
- const complete=!!draft&&!!draft.fornecedor?.trim()&&!!draft.data&&draft.status!=='desconhecido'&&(draft.status!=='pago'||!!draft.pagamento)&&(draft.status!=='pendente'||!draft.pagamento)&&draft.itens.every(i=>i.descricao.trim()&&i.valor!==null&&i.valor>0);
+ const fiscal=reviewFiscalReference(draft?.referencia_fiscal,draft?.data);
+ const fiscalReady=!preview?.fiscalEnabled||fiscal.kind==='valid'||fiscal.kind==='absent';
+ const complete=!!draft&&!!draft.fornecedor?.trim()&&!!draft.data&&draft.status!=='desconhecido'&&(draft.status!=='pago'||!!draft.pagamento)&&(draft.status!=='pendente'||!draft.pagamento)&&draft.itens.every(i=>i.descricao.trim()&&i.valor!==null&&i.valor>0&&(!preview?.fiscalEnabled||i.quantidade===null||Number.isFinite(i.quantidade)&&i.quantidade>=0.000001&&i.quantidade<=1000000000));
  return <section id="nota-foto" className="app-card receipt-section"><span className="eyebrow">REGISTRO POR FOTO</span><h2>Fotografe uma nota de compra</h2><p className="section-note">A IA lê os itens e sugere centros de custo. A imagem é enviada ao serviço de IA para leitura, mas não é arquivada no aplicativo nesta versão. Você decide o que salvar.</p>
  <div className="entry-form"><input id="receipt-camera" hidden type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void scan(f);e.target.value=''}}/><input id="receipt-gallery" hidden type="file" accept="image/*" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void scan(f);e.target.value=''}}/><button type="button" disabled={busy} onClick={()=>document.getElementById('receipt-camera')?.click()}>📷 Tirar foto da nota</button><button type="button" className="outline-button" disabled={busy} onClick={()=>document.getElementById('receipt-gallery')?.click()}>Escolher foto da galeria</button></div>
  {busy&&<p role="status">Processando…</p>}{message&&<p role="status" className="app-notice">{message}</p>}
  {draft&&<fieldset disabled={busy} className="entry-form"><legend>Prévia editável — nenhum gasto salvo</legend>
  <label>Fornecedor<input value={draft.fornecedor||''} maxLength={180} onChange={e=>patch({fornecedor:e.target.value})}/></label>
  <label>Número da nota / pedido (se impresso)<input value={draft.numero_documento||''} maxLength={80} onChange={e=>patch({numero_documento:e.target.value})}/></label>
- <label>Data da compra<input type="date" value={draft.data||''} onChange={e=>patch({data:e.target.value})}/></label>
+ {preview?.fiscalEnabled&&<section className="app-card" aria-label="Identificação fiscal"><h3>Identificação fiscal (opcional)</h3>
+ <p className="section-note">Cole a chave de 44 posições ou o endereço lido pelo QR Code. Se for recibo sem chave, deixe em branco. A foto não será arquivada. A chave é validada localmente, sem consulta à SEFAZ.</p>
+ <label>Chave fiscal ou conteúdo do QR Code<input value={draft.referencia_fiscal||''} maxLength={4096} autoComplete="off" autoCapitalize="characters" spellCheck={false} onChange={e=>patch({referencia_fiscal:e.target.value})}/></label>
+ {fiscal.kind==='valid'&&<p role="status">Chave fiscal válida pelo dígito verificador. Autorização fiscal não consultada.</p>}
+ {fiscal.kind==='invalid'&&<p role="alert">Chave ou QR Code inválido. Confira ou apague somente se o documento não tiver chave.</p>}
+ {fiscal.kind==='date_mismatch'&&<p role="alert">O mês de emissão da chave difere da data da nota. Confira os campos.</p>}
+ </section>}
+ <label>{preview?.fiscalEnabled?'Data de emissão da nota':'Data da compra'}<input type="date" value={draft.data||''} onChange={e=>patch({data:e.target.value})}/></label>
  <label>Total da nota (R$)<input type="number" min="0.01" step="0.01" value={draft.total??''} onChange={e=>patch({total:e.target.value?Number(e.target.value):null})}/></label>
  <label>Situação<select value={draft.status} onChange={e=>patch({status:e.target.value as Draft['status'],pagamento:''})}><option value="desconhecido">Selecione</option><option value="pendente">A prazo / pendente</option><option value="pago">Pago</option></select></label>
  <label>Vencimento<input type="date" value={draft.vencimento||''} onChange={e=>patch({vencimento:e.target.value})}/></label>
@@ -65,7 +75,7 @@ export function ReceiptForm(){
  {!matches&&<p role="alert">A soma dos itens precisa coincidir com o total da nota.</p>}
  <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Confirmo que a compra foi realizada e revisei os dados e a classificação.</label>
  {duplicateWarning&&<label><input type="checkbox" checked={duplicateReviewed} onChange={e=>setDuplicateReviewed(e.target.checked)}/> Conferi a nota existente e confirmo que se trata de uma compra diferente.</label>}
- <button type="button" disabled={!complete||!matches||!confirmed||busy||duplicateWarning&&!duplicateReviewed} onClick={save}>Confirmar e lançar no financeiro</button><button type="button" className="outline-button" onClick={()=>{setPreview(null);setConfirmed(false);setMessage('Prévia descartada. Nenhuma despesa registrada.')}}>Cancelar</button>
+ <button type="button" disabled={!complete||!matches||!fiscalReady||!confirmed||busy||duplicateWarning&&!duplicateReviewed} onClick={save}>Confirmar e lançar no financeiro</button><button type="button" className="outline-button" onClick={()=>{setPreview(null);setConfirmed(false);setMessage('Prévia descartada. Nenhuma despesa registrada.')}}>Cancelar</button>
  </fieldset>}
  </section>;
 }

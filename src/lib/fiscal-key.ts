@@ -36,3 +36,14 @@ export function parseFiscalReference(input:unknown):FiscalKey|null{
  }
  return null;
 }
+
+export type FiscalReview={kind:'absent'|'valid'|'invalid'|'date_mismatch'; key:string|null};
+// Compare with the document emission month, not payment or due date.
+// An absent reference is allowed for non-fiscal receipts.
+export function reviewFiscalReference(input:unknown,emission:unknown):FiscalReview{
+ if(input==null||(typeof input==='string'&&!input.trim()))return {kind:'absent',key:null};
+ const reference=parseFiscalReference(input);
+ if(!reference)return {kind:'invalid',key:null};
+ if(typeof emission==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(emission)&&emission.slice(2,4)+emission.slice(5,7)!==reference.yearMonth)return {kind:'date_mismatch',key:reference.key};
+ return {kind:'valid',key:reference.key};
+}

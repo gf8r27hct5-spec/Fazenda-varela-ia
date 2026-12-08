@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { receiptPayload, normalizeReceipt } from '@/lib/receipt-vision';
 import { parseSaleDestination,type SaleDestination } from '@/lib/sale-cost-classification';
 import { receiptIdentity, similarReceipt } from '@/lib/receipt-identity';
+import { reviewFiscalReference } from '@/lib/fiscal-key';
 export const runtime='nodejs';
 export const maxDuration=60;
 const json=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -24,6 +25,8 @@ export async function POST(req:NextRequest){
   if(!user)return json({error:'Entre novamente.'},401);
   const {data:farm,error:farmError}=await db.from('fazendas').select('id').eq('proprietario_id',user.id).order('criado_em').limit(1).maybeSingle();
   if(farmError||!farm)return json({error:'Fazenda indisponível.'},403);
+  // Default off until the independently tested SQL migration and release are approved.
+  const fiscalEnabled=process.env.FISCAL_DOCUMENTS_ENABLED==='true';
   if(!process.env.OPENAI_API_KEY)return json({error:'A IA de fotografia ainda não está configurada.'},503);
   if(req.headers.get('content-type')?.includes('multipart/form-data')){
    const form=await req.formData(),file=form.get('foto');
@@ -46,18 +49,30 @@ export async function POST(req:NextRequest){
    if(!output)return json({error:'Foto sem leitura suficiente. Tire outra foto.'},422);
    const draft=normalizeReceipt(JSON.parse(output));if(!Array.isArray(draft.itens)||!draft.itens.length||draft.itens.length>40)return json({error:'Não foi possível extrair de 1 a 40 itens. Use o registro manual.'},422);
    const expires=now+1800000;
-   return json({draft,hash,expires,token:signature(farm.id,user.id,hash,expires)});
+   return json({draft,hash,expires,fiscalEnabled,token:signature(farm.id,user.id,hash,expires)});
   }
   const body=await req.json();if(body.confirmar!==true)return json({error:'Confirme explicitamente a compra.'},400);
   const {hash,expires,token,draft}=body;
+  if((body.fiscalEnabled===true)!==fiscalEnabled)return json({error:'O modo de registro mudou. Leia a foto novamente.'},409);
   if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash)||typeof expires!=='number'||expires<Date.now()||typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token)||!timingSafeEqual(Buffer.from(token,'hex'),Buffer.from(signature(farm.id,user.id,hash,expires),'hex')))return json({error:'Prévia inválida ou expirada. Leia a foto novamente.'},409);
   if(!draft||typeof draft!=='object'||!Array.isArray(draft.itens)||!draft.itens.length||draft.itens.length>40)return json({error:'Itens inválidos.'},400);
   const {data:existing,error:check}=await db.from('transacoes').select('id').eq('fazenda_id',farm.id).eq('id',uuid(farm.id+':foto:'+hash+':0')).maybeSingle();
   if(check)return json({error:'Não foi possível verificar duplicidade.'},503);if(existing)return json({error:'Esta imagem já foi registrada.'},409);
   const date=String(draft.data||''),due=String(draft.vencimento||''),paid=String(draft.pagamento||''),status=String(draft.status||''),supplier=String(draft.fornecedor||'').trim();
   if(!validDate(date)||due&&!validDate(due)||paid&&!validDate(paid)||!['pago','pendente'].includes(status)||status==='pago'&&!paid||status==='pendente'&&paid||supplier.length>180||!supplier)return json({error:'Confira fornecedor, datas e situação do pagamento.'},400);
+  const fiscal=reviewFiscalReference(draft.referencia_fiscal,date);
+  if(!fiscalEnabled&&fiscal.kind!=='absent')return json({error:'O registro de chave fiscal ainda não está disponível.'},409);
+  if(fiscal.kind==='invalid')return json({error:'Chave fiscal ou QR Code inválido. Corrija a referência.'},422);
+  if(fiscal.kind==='date_mismatch')return json({error:'O mês de emissão da chave fiscal diverge da data da nota. Confira os dois campos.'},422);
+  if(fiscalEnabled){
+   if(draft.numero_documento!=null&&(typeof draft.numero_documento!=='string'||draft.numero_documento.length>80))return json({error:'Número do documento inválido.'},422);
+   if(fiscal.key){const {data:duplicate,error}=await db.from('notas_fiscais').select('id').eq('fazenda_id',farm.id).eq('chave_fiscal',fiscal.key).maybeSingle();
+    if(error)return json({error:'Central fiscal indisponível. Nenhuma despesa foi registrada.'},503);
+    if(duplicate)return json({error:'Esta chave fiscal já está registrada nesta fazenda.'},409);}
+  }
   const items=draft.itens.map((item:Record<string,unknown>)=>({descricao:String(item.descricao||'').trim(),categoria:String(item.categoria||'Outros').trim(),centro:String(item.centro||''),valor:cents(item.valor),destino:parseSaleDestination(item.destino_custo_venda),quantidade:item.quantidade,unidade:String(item.unidade||'').slice(0,40)}));
   if(items.some((i:{descricao:string;categoria:string;centro:string;valor:number;destino:SaleDestination|null})=>i.destino===null||!i.descricao||i.descricao.length>180||!i.categoria||i.categoria.length>100||!Object.hasOwn(centerNames,i.centro)||!i.valor)||items.reduce((a:number,i:{valor:number})=>a+i.valor,0)!==cents(draft.total))return json({error:'Revise os itens e faça a soma coincidir com o total da nota.'},422);
+  if(fiscalEnabled&&items.some((i:{quantidade:unknown})=>i.quantidade!=null&&(typeof i.quantidade!=='number'||!Number.isFinite(i.quantidade)||i.quantidade<0.000001||i.quantidade>1000000000)))return json({error:'Confira as quantidades: informe um valor positivo ou deixe em branco.'},422);
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Belem',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   if(date>today||paid&&paid>today||due&&due<date)return json({error:'Confira as datas: compra e pagamento não podem estar no futuro; vencimento não pode anteceder a compra.'},422);
   const identity=receiptIdentity(supplier,date,draft.numero_documento);
@@ -73,11 +88,21 @@ export async function POST(req:NextRequest){
    const matches=(centers||[]).filter(x=>x.ativo&&names.includes(norm(x.nome)));
    if(matches.length>1)return json({error:'Há centros de custo duplicados. Revise os cadastros.'},409);
    if(matches.length){ids[key]=matches[0].id;continue}
+   // Avoid a partial write of a new center if the fiscal RPC subsequently fails.
+   if(fiscalEnabled)return json({error:'Cadastre e ative o centro de custo '+centerNames[key]+' antes de confirmar a nota.'},409);
    const id=uuid(farm.id+':centro:'+key);
    const {error}=await db.from('centros_custo').upsert({id,fazenda_id:farm.id,nome:centerNames[key],ativo:true},{onConflict:'id',ignoreDuplicates:true});
    if(error)return json({error:'Falha ao preparar centro de custo.'},503);
    const {data:created}=await db.from('centros_custo').select('id').eq('fazenda_id',farm.id).eq('id',id).eq('ativo',true).maybeSingle();
    if(!created)return json({error:'Centro arquivado. Revise o cadastro.'},409);ids[key]=id;
+  }
+  if(fiscalEnabled){
+   const fiscalItems=items.map((i:{descricao:string;categoria:string;centro:Center;valor:number;quantidade:unknown;unidade:string;destino:SaleDestination})=>({descricao:i.descricao,categoria:i.categoria,centro_custo_id:ids[i.centro],valor_centavos:i.valor,quantidade:i.quantidade??null,unidade:i.unidade||null,destino:i.destino}));
+   const {data:notaId,error}=await db.rpc('registrar_nota_fiscal',{p_fazenda:farm.id,p_chave:fiscal.key,p_hash:hash,p_identidade:identity,p_fornecedor:supplier,p_numero:typeof draft.numero_documento==='string'?draft.numero_documento.trim()||null:null,p_data:date,p_vencimento:due||null,p_pagamento:paid||null,p_status:status,p_total:cents(draft.total),p_itens:fiscalItems});
+   if(error){const duplicate=error.code==='23505';return json({error:duplicate?'Esta chave, imagem ou identidade de nota já foi registrada.':'Não foi possível registrar a nota digital. Nenhuma despesa foi registrada.'},duplicate?409:503);}
+   if(typeof notaId!=='string')return json({error:'Não foi possível confirmar o identificador da nota. Consulte o financeiro antes de repetir.'},503);
+   revalidatePath('/painel');revalidatePath('/painel/financeiro');revalidatePath('/painel/registrar');revalidatePath('/painel/notas');
+   return json({status:'confirmado',itens:fiscalItems.length,total:draft.total,notaId});
   }
   const rows=items.map((i:{descricao:string;categoria:string;centro:Center;valor:number;quantidade:unknown;unidade:string;destino:SaleDestination},n:number)=>({id:uuid(farm.id+':foto:'+hash+':'+n),fazenda_id:farm.id,tipo:'despesa',descricao:i.descricao,categoria:i.categoria,valor:i.valor/100,centro_custo_id:ids[i.centro],data_competencia:date,data_vencimento:due||null,data_pagamento:paid||null,status,fornecedor_cliente:supplier,origem:'foto',destino_custo_venda:i.destino,nota_identidade:n===0?identity:null,observacoes:'Nota '+hash.slice(0,16)+(typeof i.quantidade==='number'&&Number.isFinite(i.quantidade)?' | '+i.quantidade+' '+i.unidade:'')}));
   const {error}=await db.from('transacoes').insert(rows);
