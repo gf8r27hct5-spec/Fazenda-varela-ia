@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
+import {writeFixture} from './homologacao-gravacao.mjs';
 const requireBrowser=createRequire(process.env.QA_BROWSER_PACKAGE_JSON || import.meta.url);
 const {chromium}=requireBrowser('playwright');
 const base='http://127.0.0.1:3000';
 const authenticated=process.argv.includes('--authenticated');
+const writes=process.argv.includes('--write-fixture');
+assert.ok(!writes||authenticated,'Write suite requires authenticated QA.');
 const sizes=[{name:'celular',width:390,height:844},{name:'tablet',width:768,height:1024},{name:'desktop',width:1440,height:900}];
 const browser=await chromium.launch({headless:true});
 let current='inicialização',passed=0;
@@ -76,6 +79,7 @@ try{
      assert.equal(res.status(),200);assert.ok(res.headers()['cache-control'].includes('no-store'));
      const envelope=await res.json();assert.equal(createHash('sha256').update(envelope.payload).digest('hex'),envelope.sha256);
     });
+    if(writes&&size.name==='desktop')await writeFixture({page,context,check,open,visible,layout});
     await check(size.name+' logout e proteção restaurada',async()=>{
      await page.getByTitle('Sair da conta').click();await loginPage(page);await protectedPage(page,'/painel/custo-animal');
     });
@@ -83,7 +87,7 @@ try{
    await check(size.name+' ausência de erros JavaScript não tratados',async()=>assert.equal(errors.length,0));
   }finally{await context.close();}
  }
- console.log('HOMOLOGACAO_BROWSER: PASS ('+passed+' verificações; '+(authenticated?'autenticado somente leitura':'sem sessão')+')');
+ console.log('HOMOLOGACAO_BROWSER: PASS ('+passed+' verificações; '+(writes?'autenticado com gravacao QA':authenticated?'autenticado somente leitura':'sem sessão')+')');
 }catch{
  // Never dump Playwright errors, URLs, credentials, HTML, storage state or private farm data.
  console.error('HOMOLOGACAO_BROWSER: FAIL em '+current+'; '+passed+' verificações aprovadas.');

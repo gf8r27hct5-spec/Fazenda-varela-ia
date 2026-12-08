@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: qa-browser-${{ github.ref }}
+  group: qa-browser-${{ github.ref }}${{ startsWith(github.event.head_commit.message, 'test(qa): trigger isolated write suite') && '-gravacao' || '' }}
   cancel-in-progress: false
 jobs:
   dependencias:
@@ -56,7 +56,7 @@ jobs:
           QA_BROWSER_PACKAGE_JSON: ${{ runner.temp }}/qa-browser/package.json
         run: node scripts/homologacao-browser.mjs
   autenticado:
-    name: Interface autenticada (conta QA, somente leitura)
+    name: ${{ startsWith(github.event.head_commit.message, 'test(qa): trigger isolated write suite') && 'Interface autenticada (QA, leitura e gravacao)' || 'Interface autenticada (conta QA, somente leitura)' }}
     needs: [sem-sessao, dependencias]
     if: github.ref_protected && github.ref == 'refs/heads/desenvolvimento-v2-financeiro' && vars.QA_AUTH_ENABLED == 'true'
     environment: "Homologação"
@@ -91,4 +91,10 @@ jobs:
           QA_EMAIL: ${{ secrets.QA_EMAIL }}
           QA_PASSWORD: ${{ secrets.QA_PASSWORD }}
           QA_FARM_NAME: ${{ vars.QA_FARM_NAME }}
-        run: node scripts/homologacao-browser.mjs --authenticated
+          QA_WRITE_FIXTURE: ${{ startsWith(github.event.head_commit.message, 'test(qa): trigger isolated write suite') }}
+        run: |
+          if [ "$QA_WRITE_FIXTURE" = true ]; then
+            node scripts/homologacao-browser.mjs --authenticated --write-fixture
+          else
+            node scripts/homologacao-browser.mjs --authenticated
+          fi

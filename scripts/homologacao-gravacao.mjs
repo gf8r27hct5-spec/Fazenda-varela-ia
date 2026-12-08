@@ -46,6 +46,7 @@ export async function writeFixture({page,context,check,open,visible,layout}){
  // Synthetic records are deliberately retained in the dedicated QA farm for audit; do not delete data.
  await check('gravacao: identidade exata e isolamento antes de escrever',async()=>{
   initial=await snapshot(context);
+  await open(page,'/painel');await visible(page.locator('.fv-summary strong'));
   const name=await page.locator('.fv-summary strong').innerText();
   assert.equal(name.trim(),'Fazenda teste');
  });
