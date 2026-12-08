@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import ts from 'typescript';
 const source=await readFile(new URL('../src/lib/recria-reconciliation.ts',import.meta.url),'utf8');
 const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {reconcileFeed,allocateShared,historicalAnimalDays,individualMargin,auditedDailyWeights,splitCropExpense}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const {reconcileFeed,allocateShared,historicalAnimalDays,individualMargin,auditedDailyWeights,splitCropExpense,allocateHistoricalCosts}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
 assert.deepEqual(reconcileFeed([{id:'p',cents:1000000}],[{transactionId:'p'}],[{id:'c',cents:300000}],true),{purchaseCashCents:1000000,consumedCostCents:300000});
 assert.equal(reconcileFeed([{id:'p',cents:100}],[],[],true),null);
 assert.equal(reconcileFeed([],[],[{id:'c',cents:null}],true),null);
@@ -66,3 +66,25 @@ assert.ok(Math.abs(result.breakEvenLiveKg-6800/780)<1e-9);
 assert.equal(closedCohortMargin({animals:herd,selectedCosts:operating/100,directSaleCosts:0,unresolvedCosts:1,reconciled:true}),null);
 assert.equal(closedCohortMargin({animals:herd,selectedCosts:null,directSaleCosts:0,unresolvedCosts:0,reconciled:true}),null);
 console.log('RECRIA_LIFECYCLE_FIXTURE: PASS');
+
+const histFixture=[
+ {animalId:'a',lotId:'x',status:'ativo',at:'2026-12-01T03:00:00Z',initial:true},
+ {animalId:'a',lotId:'y',status:'ativo',at:'2026-12-03T03:00:00Z',initial:false},
+ {animalId:'b',lotId:'x',status:'ativo',at:'2026-12-01T03:00:00Z',initial:true},
+];
+const costFixture=[
+ {id:'shared',day:'2026-12-01',cents:400,lotId:null,animalId:null,basis:'period'},
+ {id:'lot-feed',day:'2026-12-03',cents:201,lotId:'y',animalId:null,basis:'day'},
+ {id:'vet',day:'2026-12-02',cents:100,lotId:'x',animalId:'a',basis:'day'},
+ {id:'lot-x',day:'2026-12-04',cents:300,lotId:'x',animalId:null,basis:'period'},
+];
+const alloc=allocateHistoricalCosts(histFixture,['a','b'],costFixture,'2026-12-01','2026-12-04');
+assert.equal(alloc.totalCents,1001);
+assert.deepEqual(alloc.rows,[{animalId:'a',cents:601,animalDays:4,perDayCents:150.25},{animalId:'b',cents:400,animalDays:4,perDayCents:100}]);
+assert.equal(allocateHistoricalCosts(histFixture,['a','b'],costFixture,'2026-11-30','2026-12-04'),null);
+assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...costFixture[2],lotId:'y'}],'2026-12-01','2026-12-04'),null);
+assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...costFixture[0],cents:null}],'2026-12-01','2026-12-04'),null);
+assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[costFixture[0],costFixture[0]],'2026-12-01','2026-12-04'),null);
+assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[],'2026-12-01','2026-12-04'),null);
+assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...costFixture[0],day:'2026-02-30'}],'2026-12-01','2026-12-04'),null);
+console.log('RECRIA_HISTORICAL_INDIVIDUAL: PASS (8 assertions)');
