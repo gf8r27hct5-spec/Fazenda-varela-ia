@@ -57,9 +57,9 @@ jobs:
         run: node scripts/homologacao-browser.mjs
   autenticado:
     name: Interface autenticada (conta QA, somente leitura)
-    needs: sem-sessao
+    needs: [sem-sessao, dependencias]
     if: github.ref_protected && github.ref == 'refs/heads/desenvolvimento-v2-financeiro' && vars.QA_AUTH_ENABLED == 'true'
-    environment: homologacao
+    environment: "Homologação"
     env:
       NEXT_TELEMETRY_DISABLED: "1"
     runs-on: ubuntu-24.04
