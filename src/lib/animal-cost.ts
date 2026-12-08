@@ -1,7 +1,7 @@
 type Row=Record<string,unknown>;
 export type CostScope='geral'|'corte'|'leite';
 const norm=(v:unknown)=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
-export function costPeriod(today:string,period:string){const end=new Date(today+'T12:00:00Z'),start=new Date(end);if(period==='mes')start.setUTCDate(1);else start.setUTCDate(start.getUTCDate()-(period==='90'?89:period==='180'?179:29));return {start:start.toISOString().slice(0,10),end:today,days:Math.round((end.getTime()-start.getTime())/86400000)+1};}
+export function costPeriod(today:string,period:string){const end=new Date(today+'T12:00:00Z'),start=new Date(end);if(period==='mes')start.setUTCDate(1);else start.setUTCDate(start.getUTCDate()-(period==='90'?89:period==='365'?364:period==='180'?179:29));return {start:start.toISOString().slice(0,10),end:today,days:Math.round((end.getTime()-start.getTime())/86400000)+1};}
 export function animalCostSnapshot(animals:Row[],entries:Row[],centers:Row[],period:{start:string;end:string;days:number},scope:CostScope,mode:'competencia'|'caixa',destination:'todos'|'venda'='todos'){
  const active=animals.filter(a=>a.status==='ativo'),beef=active.filter(a=>a.sistema!=='leite').length,dairy=active.filter(a=>a.sistema==='leite').length,heads=destination==='venda'?beef:scope==='corte'?beef:scope==='leite'?dairy:active.length;
  const centerMap=new Map(centers.map(c=>[c.id,norm(c.nome)]));
