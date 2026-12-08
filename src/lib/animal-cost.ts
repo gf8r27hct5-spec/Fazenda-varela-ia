@@ -15,3 +15,9 @@ export function animalCostSnapshot(animals:Row[],entries:Row[],centers:Row[],per
  const perHead=selected.length&&heads>0?total/heads:null;
  return {heads,beef,dairy,records:selected.length,total,shared,perHead,perDay:perHead!==null&&period.days>0?perHead/period.days:null,monthlyEquivalent:perHead!==null&&period.days>0?perHead/period.days*30:null,categories:[...categories].map(([name,cents])=>({name,value:cents/100,perHead:heads?cents/100/heads:null,share:total>0?cents/100/total*100:0})).sort((a,b)=>b.value-a.value),missingPaymentDates:entries.filter(r=>r.tipo==='despesa'&&r.status==='pago'&&!r.data_pagamento).length};
 }
+
+export function customCostPeriod(today:string,start:unknown,end:unknown){
+ const parse=(v:unknown)=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return NaN;const n=Date.parse(v+'T00:00:00Z');return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===v?n:NaN;};
+ const a=parse(start),b=parse(end),t=parse(today),days=(b-a)/86400000+1;
+ return typeof start==='string'&&typeof end==='string'&&Number.isFinite(t)&&b<=t&&Number.isSafeInteger(days)&&days>=1&&days<=366?{start,end,days}:null;
+}
