@@ -2,8 +2,8 @@ import {Card,Stat} from '@/components/app-shell';
 import {money} from '@/lib/farm';
 type Row=Record<string,unknown>;
 export function LotMarginPreview({lots,animals,exits,transactions}:{lots:Row[];animals:Row[];exits:Row[];transactions:Row[]}){
- const amount=(v:unknown)=>v==null||v===''?null:Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
- const sum=(vs:unknown[])=>vs.some(v=>amount(v)===null)?null:vs.reduce<number>((n,v)=>n+amount(v)!,0);
+ const amount=(v:unknown)=>{if(typeof v!=='number'&&(typeof v!=='string'||!v.trim()))return null;const n=Number(v),cents=Math.round(n*100);return Number.isFinite(n)&&n>=0&&Number.isSafeInteger(cents)?cents:null;};
+ const sum=(vs:unknown[])=>{const values=vs.map(amount);if(values.some(v=>v===null))return null;const total=values.reduce<number>((n,v)=>n+(v??0),0);return Number.isSafeInteger(total)?total/100:null;};
  const shared=transactions.filter(t=>t.tipo==='despesa'&&t.status!=='cancelado'&&!t.lote_id&&!t.animal_id&&!t.aquisicao_animal&&t.origem!=='saida'&&['venda','revisar'].includes(String(t.destino_custo_venda)));
  return <Card title="Prévia de fechamento por lote"><p className="section-note">Consulta automática dos registros históricos, sem rateio ou fechamento definitivo. Compras vinculadas e despesas de saída não são somadas novamente aos custos operacionais. Compras de estoque ainda precisam ser conciliadas com consumo.</p><p>Despesas compartilhadas selecionadas ou a revisar: {money(sum(shared.map(t=>t.valor)))}.</p>{lots.map(l=>{
  const members=animals.filter(a=>a.lote_id===l.id&&a.sistema==='corte'),sold=exits.filter(e=>e.lote_id===l.id&&['venda','abate','morte'].includes(String(e.tipo))),ids=new Set(sold.map(e=>e.animal_id));
