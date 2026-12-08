@@ -1,0 +1,81 @@
+name: Homologação de interface
+on:
+  push:
+    branches: [desenvolvimento-v2-financeiro]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qa-browser-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  sem-sessao:
+    name: Interface pública (3 resoluções)
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:9
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_qa_local_sem_sessao
+      NEXT_TELEMETRY_DISABLED: "1"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Instalar dependências
+        run: |
+          npm ci
+          mkdir -p "$RUNNER_TEMP/qa-browser"
+          printf '{"private":true}' > "$RUNNER_TEMP/qa-browser/package.json"
+          npm install --prefix "$RUNNER_TEMP/qa-browser" --no-save --package-lock=false playwright@1.56.1
+          "$RUNNER_TEMP/qa-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Compilar candidato
+        run: npm run build
+      - name: Iniciar aplicação local
+        run: |
+          npm run start -- --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/qa-next.log" 2>&1 &
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo "Servidor local indisponível"; exit 1
+      - name: Testes públicos
+        env:
+          QA_BROWSER_PACKAGE_JSON: ${{ runner.temp }}/qa-browser/package.json
+        run: node scripts/homologacao-browser.mjs
+  autenticado:
+    name: Interface autenticada (conta QA, somente leitura)
+    needs: sem-sessao
+    if: github.ref_protected && github.ref == 'refs/heads/desenvolvimento-v2-financeiro' && vars.QA_AUTH_ENABLED == 'true'
+    environment: homologacao
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Instalar dependências
+        run: |
+          npm ci
+          mkdir -p "$RUNNER_TEMP/qa-browser"
+          printf '{"private":true}' > "$RUNNER_TEMP/qa-browser/package.json"
+          npm install --prefix "$RUNNER_TEMP/qa-browser" --no-save --package-lock=false playwright@1.56.1
+          "$RUNNER_TEMP/qa-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Compilar candidato
+        run: npm run build
+      - name: Iniciar aplicação local
+        run: |
+          npm run start -- --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/qa-next.log" 2>&1 &
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo "Servidor local indisponível"; exit 1
+      - name: Validar ambiente e testar login
+        env:
+          QA_BROWSER_PACKAGE_JSON: ${{ runner.temp }}/qa-browser/package.json
+          QA_EMAIL: ${{ secrets.QA_EMAIL }}
+          QA_PASSWORD: ${{ secrets.QA_PASSWORD }}
+          QA_FARM_NAME: ${{ vars.QA_FARM_NAME }}
+        run: node scripts/homologacao-browser.mjs --authenticated
