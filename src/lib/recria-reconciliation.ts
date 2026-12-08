@@ -44,3 +44,10 @@ export function auditedDailyWeights(events:{animalId:string;lotId:string|null;st
  }
  return [...totals].map(([id,weight])=>({id,weight}));
 }
+
+export function splitCropExpense(total:number,assigned:number[],stockLinked:boolean){
+ if(!valid(total)||assigned.some(n=>!valid(n)))return null;
+ const crop=assigned.reduce((a,b)=>a+b,0);
+ if(!valid(crop)||crop>total||(stockLinked&&assigned.length>0))return null;
+ return {crop,remaining:stockLinked?0:total-crop};
+}
