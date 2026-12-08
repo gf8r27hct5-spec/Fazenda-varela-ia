@@ -51,3 +51,46 @@ export function splitCropExpense(total:number,assigned:number[],stockLinked:bool
  if(!valid(crop)||crop>total||(stockLinked&&assigned.length>0))return null;
  return {crop,remaining:stockLinked?0:total-crop};
 }
+
+type HistoryEvent={animalId:string;lotId:string|null;status:string|null;at:string;initial:boolean};
+type RecordedCost={id:string;day:string;cents:number|null;lotId:string|null;animalId:string|null;basis:'day'|'period'};
+/** Read-only allocation of known, reconciled cost lines. Missing historical coverage is not zero. */
+export function allocateHistoricalCosts(events:HistoryEvent[],animalIds:string[],costs:RecordedCost[],start:string,end:string){
+ const parse=(d:string)=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return NaN;const t=Date.parse(d+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===d?t:NaN;};
+ const first=parse(start),last=parse(end),day=86400000;
+ if(!Number.isFinite(first)||!Number.isFinite(last)||last<first||last-first>366*day||!animalIds.length||new Set(animalIds).size!==animalIds.length||!costs.length||new Set(costs.map(c=>c.id)).size!==costs.length)return null;
+ const known=new Set(animalIds),days=new Map<string,Map<string,string>>(),weights=new Map<string,Map<string,number>>();
+ const grouped=new Map<string,HistoryEvent[]>();
+ for(const e of events){if(!known.has(e.animalId))continue;const group=grouped.get(e.animalId)??[];group.push(e);grouped.set(e.animalId,group);}
+ for(const id of animalIds){
+  const rows=(grouped.get(id)??[]).map(e=>({...e,t:Date.parse(e.at)})).sort((a,b)=>a.t-b.t);
+  if(!rows.length||rows.some((e,i)=>!Number.isFinite(e.t)||(i>0&&(e.t===rows[i-1].t||e.initial)))||(rows[0].initial&&rows[0].t>first+10800000))return null;
+  let i=0;let state:typeof rows[number]|undefined;
+  for(let t=first;t<=last;t+=day){
+   while(i<rows.length&&rows[i].t<=t+10800000)state=rows[i++];
+   if(state?.status!=='ativo')continue;
+   if(!state.lotId)return null;
+   const key=new Date(t).toISOString().slice(0,10),daily=days.get(key)??new Map<string,string>();
+   daily.set(id,state.lotId);days.set(key,daily);
+   const perLot=weights.get(id)??new Map<string,number>();perLot.set(state.lotId,(perLot.get(state.lotId)??0)+1);weights.set(id,perLot);
+  }
+ }
+ const result=new Map<string,number>();let total=0;
+ for(const c of costs){
+  if(!c.id||!Number.isFinite(parse(c.day))||c.day<start||c.day>end||c.cents===null||!valid(c.cents)||!['day','period'].includes(c.basis))return null;
+  const daily=days.get(c.day);
+  let eligible:{id:string;weight:number}[]=[];
+  if(c.animalId){
+   if(!known.has(c.animalId)||!daily?.has(c.animalId)||(c.lotId&&daily.get(c.animalId)!==c.lotId))return null;
+   eligible=[{id:c.animalId,weight:1}];
+  }else if(c.basis==='day'){
+   eligible=[...(daily??new Map<string,string>())].filter(([,lot])=>!c.lotId||lot===c.lotId).map(([id])=>({id,weight:1}));
+  }else{
+   eligible=[...weights].map(([id,lots])=>({id,weight:c.lotId?lots.get(c.lotId)??0:[...lots.values()].reduce((n,v)=>n+v,0)})).filter(w=>w.weight>0);
+  }
+  const allocated=allocateShared(c.cents,eligible);if(!allocated)return null;
+  total+=c.cents;if(!valid(total))return null;
+  for(const a of allocated){const next=(result.get(a.id)??0)+a.cents;if(!valid(next))return null;result.set(a.id,next);}
+ }
+ return {totalCents:total,rows:[...result].map(([animalId,cents])=>{const animalDays=[...(weights.get(animalId)?.values()??[])].reduce((a,b)=>a+b,0);return {animalId,cents,animalDays,perDayCents:animalDays?cents/animalDays:null};})};
+}
