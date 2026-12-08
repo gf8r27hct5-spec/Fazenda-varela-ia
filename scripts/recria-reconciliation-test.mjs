@@ -184,3 +184,28 @@ assert.equal(feedRecoveryDecision(['venda',null]),'review');
 assert.equal(feedRecoveryDecision([]),'review');
 assert.equal(feedRecoveryDecision(['investimento']),'review');
 console.log('RECRIA_FEED_RECOVERY: PASS (8 assertions)');
+
+
+const {forageMovementCosts,recoverableForageCosts}=await load('../src/lib/silo-capacity.ts');
+const silageEntry=(id,kg,unitCost)=>({id,tipo:'colheita',kg,unitCost,lot:'',day:'2026-11-30',destination:'revisar'});
+const silageOut=(id,kg,destination)=>({id,tipo:'fornecimento',kg,unitCost:null,lot:'x',day:'2026-12-01',destination});
+const siloA=[silageEntry('a-in',1000,0.2),silageOut('a-out',100,'venda')];
+const siloB=[silageEntry('b-in',1000,0.5),silageOut('b-out',200,'fora_venda')];
+const supplyExpected=[siloA[1],siloB[1]];
+const supplyValued=[forageMovementCosts(siloA),forageMovementCosts(siloB)];
+assert.equal(supplyValued[0][0].cost,20);assert.equal(supplyValued[1][0].cost,100);
+assert.deepEqual(recoverableForageCosts(supplyExpected,supplyValued),{pending:0,rows:[{lot:'x',day:'2026-12-01',kg:100,cost:20}]});
+assert.deepEqual(recoverableForageCosts(supplyExpected,[supplyValued[0],null]),{pending:0,rows:[{lot:'x',day:'2026-12-01',kg:100,cost:20}]});
+assert.equal(recoverableForageCosts(supplyExpected,[null,supplyValued[1]]).pending,1);
+assert.equal(recoverableForageCosts(supplyExpected,[null,supplyValued[1]]).rows[0].cost,null);
+assert.equal(recoverableForageCosts([{...siloA[1],destination:'revisar'},siloB[1]],supplyValued).pending,1);
+assert.equal(recoverableForageCosts([siloA[1],siloA[1]],supplyValued),null);
+assert.equal(recoverableForageCosts(supplyExpected,[supplyValued[0],supplyValued[0]]),null);
+assert.equal(recoverableForageCosts([{...siloA[1],kg:99},siloB[1]],supplyValued).rows[0].cost,null);
+assert.equal(forageMovementCosts([silageEntry('u-in',100,null),silageOut('u-out',100,'venda')])[0].cost,null);
+const restarted=forageMovementCosts([silageEntry('u-in',100,null),silageOut('u-out',100,'fora_venda'),{...silageEntry('new-in',200,0.4),day:'2026-12-01'},silageOut('new-out',50,'venda')]);
+assert.equal(restarted[1].cost,20);
+assert.equal(forageMovementCosts([silageEntry('in',100,0.2),silageOut('out',101,'venda')]),null);
+assert.equal(forageMovementCosts([silageEntry('in',100,0.2),silageOut('out',50,'venda'),silageOut('out',20,'venda')]),null);
+assert.equal(forageMovementCosts([silageEntry('in',100,0.2),{...silageOut('out',50,'venda'),day:'2026-02-30'}]),null);
+console.log('RECRIA_MIXED_FORAGE_RECOVERY: PASS (15 assertions)');
