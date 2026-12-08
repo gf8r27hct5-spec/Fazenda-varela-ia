@@ -7,8 +7,21 @@ permissions:
   contents: read
 concurrency:
   group: qa-browser-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
+  dependencias:
+    name: Auditoria de dependências (produção e desenvolvimento)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Auditar dependências de produção
+        run: npm audit --omit=dev --audit-level=high
+      - name: Auditar todas as dependências
+        if: always()
+        run: npm audit --audit-level=high
   sem-sessao:
     name: Interface pública (3 resoluções)
     env:
