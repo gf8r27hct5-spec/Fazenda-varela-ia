@@ -19,3 +19,15 @@ export function matchedGain(animals:Animal[],weights:Weight[]){
 }
 
 export function realizedMargin(s:{revenue:number|null;purchase:number|null;operating:number|null;saleExpenses:number|null;confirmed:boolean}){const values=[s.revenue,s.purchase,s.operating,s.saleExpenses];if(!s.confirmed||values.some(v=>v===null||!Number.isFinite(v)||v<0))return null;const revenue=s.revenue!,cost=s.purchase!+s.operating!+s.saleExpenses!,margin=revenue-cost;if(!Number.isFinite(cost)||!Number.isFinite(margin))return null;return {revenue,cost,margin,marginPct:revenue>0?margin/revenue*100:null,returnPct:cost>0?margin/cost*100:null};}
+
+/** Closed cohort only. Inputs must be reconciled, disjoint and in BRL. */
+export function closedCohortMargin(s:{animals:{id:string;purchase:number|null;revenue:number|null;entryWeight:number|null;exitWeight:number|null}[];selectedCosts:number|null;directSaleCosts:number|null;unresolvedCosts:number;reconciled:boolean}){
+ if(!s.reconciled||!s.animals.length||new Set(s.animals.map(a=>a.id)).size!==s.animals.length||s.unresolvedCosts!==0)return null;
+ const cents=(v:number|null)=>v!==null&&Number.isFinite(v)&&v>=0&&Number.isSafeInteger(Math.round(v*100))?Math.round(v*100):null;
+ const sum=(values:(number|null)[])=>{const c=values.map(cents);if(c.some(v=>v===null))return null;const n=c.reduce<number>((a,b)=>a+(b??0),0);return Number.isSafeInteger(n)?n/100:null;};
+ const purchase=sum(s.animals.map(a=>a.purchase)),revenue=sum(s.animals.map(a=>a.revenue)),operating=sum([s.selectedCosts]),saleExpenses=sum([s.directSaleCosts]);
+ const result=realizedMargin({purchase,revenue,operating,saleExpenses,confirmed:true});if(!result)return null;
+ const weightsKnown=s.animals.every(a=>a.entryWeight!==null&&a.exitWeight!==null&&Number.isFinite(a.entryWeight)&&Number.isFinite(a.exitWeight)&&a.entryWeight>0&&a.exitWeight>0);
+ const gain=weightsKnown?s.animals.reduce((n,a)=>n+a.exitWeight!-a.entryWeight!,0):null,exitWeight=weightsKnown?s.animals.reduce((n,a)=>n+a.exitWeight!,0):null;
+ return {...result,heads:s.animals.length,gain,marginPerHead:result.margin/s.animals.length,operatingPerKgGain:gain!==null&&gain>0?operating!/gain:null,breakEvenLiveKg:exitWeight!==null&&exitWeight>0?result.cost/exitWeight:null};
+}
