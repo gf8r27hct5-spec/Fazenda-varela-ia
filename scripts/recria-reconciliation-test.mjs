@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const source=await readFile(new URL('../src/lib/recria-reconciliation.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {reconcileFeed,allocateShared,historicalAnimalDays,individualMargin}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+assert.deepEqual(reconcileFeed([{id:'p',cents:1000000}],[{transactionId:'p'}],[{id:'c',cents:300000}],true),{purchaseCashCents:1000000,consumedCostCents:300000});
+assert.equal(reconcileFeed([{id:'p',cents:100}],[],[],true),null);
+assert.equal(reconcileFeed([],[],[{id:'c',cents:null}],true),null);
+assert.deepEqual(allocateShared(100,[{id:'a',weight:1},{id:'b',weight:2}]),[{id:'b',cents:67},{id:'a',cents:33}]);
+assert.equal(allocateShared(100,[{id:'a',weight:0}]),null);
+const rows=[{animalId:'a',lotId:'x',startDay:0,endDay:5},{animalId:'a',lotId:'y',startDay:5,endDay:10}];
+assert.deepEqual(historicalAnimalDays(rows,2,8,true),[{id:'x',weight:3},{id:'y',weight:3}]);
+assert.equal(historicalAnimalDays([...rows,{...rows[0]}],2,8,true),null);
+assert.equal(historicalAnimalDays(rows,2,8,false),null);
+assert.equal(individualMargin({purchase:300000,revenue:468000,direct:0,allocated:40000,confirmed:true}).marginCents,128000);
+assert.equal(individualMargin({purchase:null,revenue:468000,direct:0,allocated:40000,confirmed:true}),null);
+console.log('RECRIA_RECONCILIATION: PASS (10 assertions)');
