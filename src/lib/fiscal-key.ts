@@ -47,3 +47,13 @@ export function reviewFiscalReference(input:unknown,emission:unknown):FiscalRevi
  if(typeof emission==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(emission)&&emission.slice(2,4)+emission.slice(5,7)!==reference.yearMonth)return {kind:'date_mismatch',key:reference.key};
  return {kind:'valid',key:reference.key};
 }
+
+export type FiscalIdentificationMode='com_chave'|'sem_chave';
+export type FiscalSelection={kind:'choose'|'required'|'conflict'|'absent'|'valid'|'invalid'|'date_mismatch';key:string|null};
+// A failed QR decode never silently changes a fiscal document into a receipt without a key.
+export function reviewFiscalSelection(mode:unknown,reference:unknown,emission:unknown):FiscalSelection{
+ const review=reviewFiscalReference(reference,emission);
+ if(mode==='sem_chave')return review.kind==='absent'?{kind:'absent',key:null}:{kind:'conflict',key:null};
+ if(mode==='com_chave')return review.kind==='absent'?{kind:'required',key:null}:review;
+ return {kind:'choose',key:null};
+}

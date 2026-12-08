@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { receiptPayload, normalizeReceipt } from '@/lib/receipt-vision';
 import { parseSaleDestination,type SaleDestination } from '@/lib/sale-cost-classification';
 import { receiptIdentity, similarReceipt } from '@/lib/receipt-identity';
-import { reviewFiscalReference } from '@/lib/fiscal-key';
+import { reviewFiscalReference,reviewFiscalSelection } from '@/lib/fiscal-key';
 export const runtime='nodejs';
 export const maxDuration=60;
 const json=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -60,8 +60,9 @@ export async function POST(req:NextRequest){
   if(check)return json({error:'Não foi possível verificar duplicidade.'},503);if(existing)return json({error:'Esta imagem já foi registrada.'},409);
   const date=String(draft.data||''),due=String(draft.vencimento||''),paid=String(draft.pagamento||''),status=String(draft.status||''),supplier=String(draft.fornecedor||'').trim();
   if(!validDate(date)||due&&!validDate(due)||paid&&!validDate(paid)||!['pago','pendente'].includes(status)||status==='pago'&&!paid||status==='pendente'&&paid||supplier.length>180||!supplier)return json({error:'Confira fornecedor, datas e situação do pagamento.'},400);
-  const fiscal=reviewFiscalReference(draft.referencia_fiscal,date);
+  const fiscal=fiscalEnabled?reviewFiscalSelection(draft.modo_fiscal,draft.referencia_fiscal,date):reviewFiscalReference(draft.referencia_fiscal,date);
   if(!fiscalEnabled&&fiscal.kind!=='absent')return json({error:'O registro de chave fiscal ainda não está disponível.'},409);
+  if(fiscal.kind==='choose'||fiscal.kind==='required'||fiscal.kind==='conflict')return json({error:'Escolha a identificação do documento e confira a chave quando disponível.'},422);
   if(fiscal.kind==='invalid')return json({error:'Chave fiscal ou QR Code inválido. Corrija a referência.'},422);
   if(fiscal.kind==='date_mismatch')return json({error:'O mês de emissão da chave fiscal diverge da data da nota. Confira os dois campos.'},422);
   if(fiscalEnabled){

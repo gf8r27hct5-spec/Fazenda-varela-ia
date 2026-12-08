@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import ts from 'typescript';
 const src=await readFile(new URL('../src/lib/fiscal-key.ts',import.meta.url),'utf8');
 const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {validateFiscalKey,parseFiscalReference,fiscalCheckDigit,reviewFiscalReference}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const {validateFiscalKey,parseFiscalReference,fiscalCheckDigit,reviewFiscalReference,reviewFiscalSelection}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
 let count=0;const check=(fn)=>{fn();count++};
 const withDV=b=>b+fiscalCheckDigit(b);
 // Synthetic keys, never consulted against SEFAZ. Fixed independently calculated numeric fixture.
@@ -48,4 +48,14 @@ check(()=>assert.deepEqual(reviewFiscalReference(nfe,'2026-11-30'),{kind:'date_m
 check(()=>assert.equal(reviewFiscalReference(nfe,'2025-12-01').kind,'date_mismatch'));
 check(()=>assert.equal(reviewFiscalReference(url(nfce+'|3|1'),'2026-12-08').key,nfce));
 check(()=>assert.equal(reviewFiscalReference(url(nfce+'|3|2'),'2026-12-08').kind,'invalid'));
+check(()=>assert.deepEqual(reviewFiscalSelection('sem_chave',null,'2026-12-01'),{kind:'absent',key:null}));
+check(()=>assert.equal(reviewFiscalSelection('sem_chave',' ','2026-12-01').kind,'absent'));
+check(()=>assert.equal(reviewFiscalSelection('sem_chave',nfe,'2026-12-01').kind,'conflict'));
+check(()=>assert.equal(reviewFiscalSelection('sem_chave','PIX','2026-12-01').kind,'conflict'));
+check(()=>assert.equal(reviewFiscalSelection('com_chave',null,'2026-12-01').kind,'required'));
+check(()=>assert.equal(reviewFiscalSelection('com_chave',nfe,'2026-12-01').key,nfe));
+check(()=>assert.equal(reviewFiscalSelection('com_chave',nfe,'2026-11-01').kind,'date_mismatch'));
+check(()=>assert.equal(reviewFiscalSelection('com_chave','PIX','2026-12-01').kind,'invalid'));
+check(()=>assert.equal(reviewFiscalSelection(undefined,null,'2026-12-01').kind,'choose'));
+check(()=>assert.equal(reviewFiscalSelection('outro',nfe,'2026-12-01').kind,'choose'));
 console.log('FISCAL_KEY_QA: PASS ('+count+' assertions)');
