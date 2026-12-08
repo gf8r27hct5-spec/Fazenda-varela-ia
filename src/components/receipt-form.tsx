@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { reviewFiscalReference } from '@/lib/fiscal-key';
+import { FiscalQrPicker } from '@/components/fiscal-qr-picker';
 import { destinations,destinationLabels,type SaleDestination } from '@/lib/sale-cost-classification';
 
 type Item={descricao:string;quantidade:number|null;unidade:string|null;valor:number|null;categoria:string;centro:'corte'|'leite'|'geral';destino_custo_venda?:SaleDestination};
@@ -23,6 +24,7 @@ async function readImage(file:File){
 }
 export function ReceiptForm(){
  const [preview,setPreview]=useState<Preview|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[confirmed,setConfirmed]=useState(false),[duplicateWarning,setDuplicateWarning]=useState(false),[duplicateReviewed,setDuplicateReviewed]=useState(false);
+ const [qrBusy,setQrBusy]=useState(false);
  const draft=preview?.draft;
  function patch(values:Partial<Draft>){setPreview(p=>p?{...p,draft:{...p.draft,...values}}:null);setConfirmed(false);setDuplicateWarning(false);setDuplicateReviewed(false)}
  function itemPatch(index:number,values:Partial<Item>){setPreview(p=>p?{...p,draft:{...p.draft,itens:p.draft.itens.map((item,i)=>i===index?{...item,...values}:item)}}:null);setConfirmed(false);setDuplicateWarning(false);setDuplicateReviewed(false)}
@@ -36,7 +38,7 @@ export function ReceiptForm(){
   }catch(e){setMessage(e instanceof Error?e.message:'Não foi possível abrir a foto. Use JPG ou PNG.')}finally{setBusy(false)}
  }
  async function save(){
-  if(!preview||!confirmed||busy)return;setBusy(true);setMessage('');
+  if(!preview||!confirmed||busy||qrBusy)return;setBusy(true);setMessage('');
   try{
    const response=await fetch('/api/ai/receipt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...preview,confirmar:true,duplicidadeRevisada:duplicateReviewed})}),result=await response.json();
    if(!response.ok){if(result.revisarDuplicidade===true){setDuplicateWarning(true);setDuplicateReviewed(false);setConfirmed(false);}throw new Error(result.error||'Falha ao salvar.');}
@@ -49,13 +51,14 @@ export function ReceiptForm(){
  const fiscalReady=!preview?.fiscalEnabled||fiscal.kind==='valid'||fiscal.kind==='absent';
  const complete=!!draft&&!!draft.fornecedor?.trim()&&!!draft.data&&draft.status!=='desconhecido'&&(draft.status!=='pago'||!!draft.pagamento)&&(draft.status!=='pendente'||!draft.pagamento)&&draft.itens.every(i=>i.descricao.trim()&&i.valor!==null&&i.valor>0&&(!preview?.fiscalEnabled||i.quantidade===null||Number.isFinite(i.quantidade)&&i.quantidade>=0.000001&&i.quantidade<=1000000000));
  return <section id="nota-foto" className="app-card receipt-section"><span className="eyebrow">REGISTRO POR FOTO</span><h2>Fotografe uma nota de compra</h2><p className="section-note">A IA lê os itens e sugere centros de custo. A imagem é enviada ao serviço de IA para leitura, mas não é arquivada no aplicativo nesta versão. Você decide o que salvar.</p>
- <div className="entry-form"><input id="receipt-camera" hidden type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void scan(f);e.target.value=''}}/><input id="receipt-gallery" hidden type="file" accept="image/*" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void scan(f);e.target.value=''}}/><button type="button" disabled={busy} onClick={()=>document.getElementById('receipt-camera')?.click()}>📷 Tirar foto da nota</button><button type="button" className="outline-button" disabled={busy} onClick={()=>document.getElementById('receipt-gallery')?.click()}>Escolher foto da galeria</button></div>
+ <div className="entry-form"><input id="receipt-camera" hidden type="file" accept="image/*" capture="environment" disabled={busy||qrBusy} onChange={e=>{const f=e.target.files?.[0];if(f)void scan(f);e.target.value=''}}/><input id="receipt-gallery" hidden type="file" accept="image/*" disabled={busy||qrBusy} onChange={e=>{const f=e.target.files?.[0];if(f)void scan(f);e.target.value=''}}/><button type="button" disabled={busy||qrBusy} onClick={()=>document.getElementById('receipt-camera')?.click()}>📷 Tirar foto da nota</button><button type="button" className="outline-button" disabled={busy||qrBusy} onClick={()=>document.getElementById('receipt-gallery')?.click()}>Escolher foto da galeria</button></div>
  {busy&&<p role="status">Processando…</p>}{message&&<p role="status" className="app-notice">{message}</p>}
  {draft&&<fieldset disabled={busy} className="entry-form"><legend>Prévia editável — nenhum gasto salvo</legend>
  <label>Fornecedor<input value={draft.fornecedor||''} maxLength={180} onChange={e=>patch({fornecedor:e.target.value})}/></label>
  <label>Número da nota / pedido (se impresso)<input value={draft.numero_documento||''} maxLength={80} onChange={e=>patch({numero_documento:e.target.value})}/></label>
  {preview?.fiscalEnabled&&<section className="app-card" aria-label="Identificação fiscal"><h3>Identificação fiscal (opcional)</h3>
  <p className="section-note">Cole a chave de 44 posições ou o endereço lido pelo QR Code. Se for recibo sem chave, deixe em branco. A foto não será arquivada. A chave é validada localmente, sem consulta à SEFAZ.</p>
+ <FiscalQrPicker disabled={busy} onBusy={setQrBusy} onKey={key=>patch({referencia_fiscal:key})}/>
  <label>Chave fiscal ou conteúdo do QR Code<input value={draft.referencia_fiscal||''} maxLength={4096} autoComplete="off" autoCapitalize="characters" spellCheck={false} onChange={e=>patch({referencia_fiscal:e.target.value})}/></label>
  {fiscal.kind==='valid'&&<p role="status">Chave fiscal válida pelo dígito verificador. Autorização fiscal não consultada.</p>}
  {fiscal.kind==='invalid'&&<p role="alert">Chave ou QR Code inválido. Confira ou apague somente se o documento não tiver chave.</p>}
@@ -75,7 +78,7 @@ export function ReceiptForm(){
  {!matches&&<p role="alert">A soma dos itens precisa coincidir com o total da nota.</p>}
  <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Confirmo que a compra foi realizada e revisei os dados e a classificação.</label>
  {duplicateWarning&&<label><input type="checkbox" checked={duplicateReviewed} onChange={e=>setDuplicateReviewed(e.target.checked)}/> Conferi a nota existente e confirmo que se trata de uma compra diferente.</label>}
- <button type="button" disabled={!complete||!matches||!fiscalReady||!confirmed||busy||duplicateWarning&&!duplicateReviewed} onClick={save}>Confirmar e lançar no financeiro</button><button type="button" className="outline-button" onClick={()=>{setPreview(null);setConfirmed(false);setMessage('Prévia descartada. Nenhuma despesa registrada.')}}>Cancelar</button>
+ <button type="button" disabled={!complete||!matches||!fiscalReady||!confirmed||busy||qrBusy||duplicateWarning&&!duplicateReviewed} onClick={save}>Confirmar e lançar no financeiro</button><button type="button" className="outline-button" disabled={qrBusy} onClick={()=>{setPreview(null);setConfirmed(false);setMessage('Prévia descartada. Nenhuma despesa registrada.')}}>Cancelar</button>
  </fieldset>}
  </section>;
 }
