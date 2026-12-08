@@ -9,6 +9,24 @@ concurrency:
   group: qa-browser-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  preparar-correcoes:
+    name: Preparar lockfile de segurança (sem publicação)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Resolver atualizações sem executar scripts de pacotes
+        run: |
+          npm install --package-lock-only --ignore-scripts --save-exact next@15.5.29
+          npm install --package-lock-only --ignore-scripts --save-dev --save-exact eslint-config-next@15.5.29
+          npm audit fix --package-lock-only --ignore-scripts || true
+          npm audit --omit=dev --audit-level=high || true
+          npm audit --audit-level=high || true
+      - name: Emitir apenas manifesto e lockfile para revisão
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; for(const file of ["package.json","package-lock.json"]){const data=JSON.stringify(JSON.parse(fs.readFileSync(file,"utf8"))); for(let i=0;i<data.length;i+=1500) console.log("QA_LOCK_CHUNK "+file+" "+String(i).padStart(8,"0")+" "+data.slice(i,i+1500)); console.log("QA_LOCK_END "+file+" "+data.length);}'
   dependencias:
     name: Auditoria de dependências (produção e desenvolvimento)
     runs-on: ubuntu-24.04
