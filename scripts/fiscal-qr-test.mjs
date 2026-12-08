@@ -15,7 +15,7 @@ function pixels(inverted=false,rotate=false){
 }
 const compile=path=>ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const fiscal={exports:{}};new Function('exports','require','module',compile('../src/lib/fiscal-key.ts'))(fiscal.exports,()=>{throw Error('unexpected import')},fiscal);
-const decoder={exports:{}};new Function('exports','require','module',compile('../src/lib/fiscal-qr.ts'))(decoder.exports,name=>name==='jsqr'?{default:jsQR}:name==='./fiscal-key'?fiscal.exports:(()=>{throw Error('unexpected import')})(),decoder);
+const decoder={exports:{}};new Function('exports','require','module',compile('../src/lib/fiscal-qr.ts'))(decoder.exports,name=>name==='jsqr'?{__esModule:true,default:jsQR}:name==='./fiscal-key'?fiscal.exports:(()=>{throw Error('unexpected import')})(),decoder);
 const {decodeFiscalQr}=decoder.exports;
 const expected={kind:'valid',key:'15261212345678000195650010000001231123456781'};
 assert.deepEqual(decodeFiscalQr(pixels(),width,width),expected);

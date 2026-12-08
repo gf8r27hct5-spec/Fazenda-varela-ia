@@ -59,7 +59,7 @@ export function ReceiptForm(){
  {preview?.fiscalEnabled&&<section className="app-card" aria-label="Identificação fiscal"><h3>Identificação fiscal (opcional)</h3>
  <p className="section-note">Cole a chave de 44 posições ou o endereço lido pelo QR Code. Se for recibo sem chave, deixe em branco. A foto não será arquivada. A chave é validada localmente, sem consulta à SEFAZ.</p>
  <FiscalQrPicker disabled={busy} onBusy={setQrBusy} onKey={key=>patch({referencia_fiscal:key})}/>
- <label>Chave fiscal ou conteúdo do QR Code<input value={draft.referencia_fiscal||''} maxLength={4096} autoComplete="off" autoCapitalize="characters" spellCheck={false} onChange={e=>patch({referencia_fiscal:e.target.value})}/></label>
+ <label>Chave fiscal ou conteúdo do QR Code<input value={draft.referencia_fiscal||''} disabled={qrBusy} maxLength={4096} autoComplete="off" autoCapitalize="characters" spellCheck={false} onChange={e=>patch({referencia_fiscal:e.target.value})}/></label>
  {fiscal.kind==='valid'&&<p role="status">Chave fiscal válida pelo dígito verificador. Autorização fiscal não consultada.</p>}
  {fiscal.kind==='invalid'&&<p role="alert">Chave ou QR Code inválido. Confira ou apague somente se o documento não tiver chave.</p>}
  {fiscal.kind==='date_mismatch'&&<p role="alert">O mês de emissão da chave difere da data da nota. Confira os campos.</p>}
