@@ -94,3 +94,11 @@ export function allocateHistoricalCosts(events:HistoryEvent[],animalIds:string[]
  }
  return {totalCents:total,rows:[...result].map(([animalId,cents])=>{const animalDays=[...(weights.get(animalId)?.values()??[])].reduce((a,b)=>a+b,0);return {animalId,cents,animalDays,perDayCents:animalDays?cents/animalDays:null};})};
 }
+
+/** Only explicitly classified consumption enters recovery; mixed aggregated supplies need review. */
+export function feedRecoveryDecision(destinations:unknown[]):'include'|'exclude'|'review'{
+ if(!destinations.length||destinations.some(x=>!['venda','fora_venda','outra_receita'].includes(String(x))))return 'review';
+ if(destinations.every(x=>x==='venda'))return 'include';
+ if(destinations.every(x=>x==='fora_venda'||x==='outra_receita'))return 'exclude';
+ return 'review';
+}
