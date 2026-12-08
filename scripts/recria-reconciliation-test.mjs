@@ -133,3 +133,42 @@ assert.equal(referenceCoversCycle({...refCost,historicalFrom:'2026-09-03T03:00:0
 assert.equal(referenceCoversCycle({...refCost,end:'2026-11-30'},sourceAnimal,sourceExit),false);
 assert.equal(referenceCoversCycle(refCost,{data_entrada:null},sourceExit),false);
 console.log('RECRIA_CLOSING_REFERENCES: PASS (13 assertions)');
+
+
+ // Render the actual closing component with isolated fixture data, no database or login.
+ const React=await import('react');
+ const {renderToStaticMarkup}=await import('react-dom/server');
+ const {createRequire}=await import('node:module');
+ const requireNode=createRequire(import.meta.url);
+ const closingLib=await load('../src/lib/recria-closing.ts');
+ const jsx=await readFile(new URL('../src/components/recria-closing.tsx',import.meta.url),'utf8');
+ const compiled=ts.transpileModule(jsx,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+ const compModule={exports:{}};
+ const fakeCard=({title,children})=>React.createElement('section',null,title,children);
+ const fakeStat=({label,value})=>React.createElement('div',null,label,': ',value);
+ const deps={
+  '@/components/app-shell':{Card:fakeCard,Stat:fakeStat},
+  '@/lib/farm':{money:v=>v==null?'—':Number(v).toFixed(2),number:(v,d=0)=>v==null?'—':Number(v).toFixed(d),date:v=>v},
+  '@/lib/recria-closing':closingLib,
+  '@/app/painel/custo-animal/actions':{saveRecriaClosing:()=>{}}
+ };
+ new Function('require','exports','module',compiled)(name=>deps[name]??requireNode(name),compModule.exports,compModule);
+ const view=compModule.exports.RecriaClosing;
+ const salesFixture=[{id:'sale-a',animal_id:'a',lote_id:'x',tipo:'venda',data_saida:'2026-12-01',valor_venda:4680,frete:100,outras_despesas:0}];
+ const animalsFixture=[{id:'a',identificacao:'QA brinco',data_entrada:'2026-09-02',valor_compra:3000}];
+ const baseProps={exits:salesFixture,animals:animalsFixture,lots:[{id:'x',nome:'QA lote'}],rows:[]};
+ const render=props=>renderToStaticMarkup(React.createElement(view,props));
+ const noSales=render({...baseProps,exits:[]});
+ assert.ok(noSales.includes('Nenhuma venda, abate ou morte registrada'));
+ const blank=render(baseProps);
+ assert.ok(blank.includes('QA brinco')&&blank.includes('Confirmar fechamento'));
+ for(const name of ['suplemento','silagem','sanidade','mao_obra','demais_diretos','compartilhados'])assert.ok(blank.includes('name="'+name+'"'));
+ const partialRef=render({...baseProps,references:[{...refCost,review:true}]});
+ assert.ok(partialRef.includes('sem preenchimento automático'));
+ const fullRef=render({...baseProps,references:[refCost]});
+ assert.ok(fullRef.includes('Período e histórico abrangem o ciclo'));
+ assert.ok(fullRef.includes('name="sanidade"')&&fullRef.includes('value="10.00"'));
+ const closedHTML=render({...baseProps,rows:[{...closingBase,id:'r1',justificativa:'QA primeira revisão'},{...revised,id:'r2',justificativa:'QA revisão atual'}]});
+ assert.ok(closedHTML.includes('Conferido v2')&&closedHTML.includes('1270.00')&&closedHTML.includes('Rentabilidade anual conferida')&&closedHTML.includes('Revisões anteriores'));
+ assert.ok(render({...baseProps,animals:[{...animalsFixture[0],valor_compra:null}]}).includes('Ficha ou saída com valor ausente'));
+ console.log('RECRIA_CLOSING_COMPONENT: PASS');
