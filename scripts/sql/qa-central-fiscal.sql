@@ -32,3 +32,23 @@ begin
  perform set_config('qa.fiscal.result',jsonb_build_object('cabecalhos',1,'itens',2,'total',250,'bloqueios',failed,'tabelas_backup',34,'isolamento',true,'auditoria',true,'original_preservado',true)::text,true);
 end $qa$;
 select current_setting('qa.fiscal.result') as resultado;
+
+
+-- Recibos sem QR ou chave: dois documentos distintos com chave NULL podem coexistir.
+select set_config('request.jwt.claim.sub','f0000000-0000-4000-8000-000000000101',true);
+do $noqr$
+declare a uuid:='f0000000-0000-4000-8000-000000000111'; c uuid:='f0000000-0000-4000-8000-000000000121'; n uuid; m uuid; x jsonb; b jsonb; rejeitados int:=0;
+begin
+ x:=jsonb_build_array(jsonb_build_object('descricao','Recibo de serviço QA','categoria','Serviços','centro_custo_id',c,'valor_centavos',7500,'destino','venda','quantidade',null,'unidade',null));
+ n:=public.registrar_nota_fiscal(a,null,repeat('c',64),repeat('2',64),'Fornecedor QA sem chave','003','2026-12-01',null,'2026-12-02','pago',7500,x);
+ m:=public.registrar_nota_fiscal(a,null,repeat('d',64),null,'Fornecedor QA sem número',null,'2026-12-01','2026-12-31',null,'pendente',7500,x);
+ if n=m or (select count(*) from public.notas_fiscais where id in(n,m) and chave_fiscal is null and total_centavos=7500)<>2 or (select count(*) from public.itens_nota_fiscal where nota_id in(n,m))<>2 then raise exception 'Recibos sem chave não preservados';end if;
+ if (select sum(t.valor) from public.transacoes t join public.itens_nota_fiscal i on i.fazenda_id=t.fazenda_id and i.transacao_id=t.id where i.nota_id in(n,m))<>150 then raise exception 'Valor dos recibos divergente';end if;
+ begin perform public.registrar_nota_fiscal(a,null,repeat('c',64),null,'Outro recibo QA',null,'2026-12-01',null,null,'pendente',7500,x);raise exception 'Hash duplicado aceito';exception when unique_violation then rejeitados:=rejeitados+1;end;
+ begin perform public.registrar_nota_fiscal(a,null,repeat('e',64),repeat('2',64),'Fornecedor QA sem chave','003','2026-12-01',null,null,'pendente',7500,x);raise exception 'Identidade duplicada aceita';exception when unique_violation then rejeitados:=rejeitados+1;end;
+ if rejeitados<>2 or (select count(*) from public.notas_fiscais where fazenda_id=a)<>3 or (select count(*) from public.itens_nota_fiscal where fazenda_id=a)<>4 or (select count(*) from public.transacoes where fazenda_id=a)<>4 then raise exception 'Falha de atomicidade sem chave';end if;
+ b:=public.exportar_dados_fazenda(a);
+ if (b->'contagens'->>'notas_fiscais')::int<>3 or (b->'contagens'->>'itens_nota_fiscal')::int<>4 then raise exception 'Recibos ausentes do backup';end if;
+ perform set_config('qa.fiscal.sem_chave',jsonb_build_object('recibos_sem_chave',2,'valor_total',150,'duplicidades_rejeitadas',rejeitados,'backup',true,'atomicidade',true)::text,true);
+end $noqr$;
+select current_setting('qa.fiscal.sem_chave') as resultado_sem_chave;
