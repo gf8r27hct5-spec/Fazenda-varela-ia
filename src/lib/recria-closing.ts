@@ -30,3 +30,18 @@ export function summarizeClosings(rows:Row[],key:'month'|'year'|'lot'){
  const next={key:id,heads:old.heads+1,revenue:old.revenue+m.revenue,cost:old.cost+m.total,profit:old.profit+m.profit};if(!Object.values(next).slice(1).every(Number.isSafeInteger))return null;result.set(id,next);}
  return [...result.values()].sort((a,b)=>b.key.localeCompare(a.key)).map(r=>({...r,margin:r.revenue>0?r.profit/r.revenue*100:null,roi:r.cost>0?r.profit/r.cost*100:null}));
 }
+
+export type CostField=typeof costFields[number];
+export type ClosingReference={animalId:string;amounts:Partial<Record<CostField,number|null>>;start:string;end:string;historicalFrom:string|null;review:boolean};
+export function referenceCostCategory(row:Row):CostField|null{
+ const name=String(row.categoria??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ // Unlinked inputs can be inventory purchases: never propose them as consumed costs.
+ if(/estoque|suplement|silagem|racao|concentrado|proteinado|insumo|milho|farelo|soja/.test(name))return null;
+ if(row.funcionario_id||row.folha_tipo||/mao de obra|salario|folha|encargo|funcionario|vaqueiro/.test(name))return 'mao_obra';
+ if(/sanidade|medicamento|vacina|vermifug|veterin/.test(name))return 'sanidade';
+ return row.animal_id||row.lote_id?'demais_diretos':'compartilhados';
+}
+export function referenceCoversCycle(ref:ClosingReference,animal:Row,exit:Row){
+ const entry=day(animal.data_entrada),last=day(exit.data_saida),start=day(ref.start),end=day(ref.end);
+ return !ref.review&&entry!==null&&last!==null&&start!==null&&end!==null&&last>=entry&&start<=entry&&end>=last&&ref.historicalFrom!==null&&Number.isFinite(Date.parse(ref.historicalFrom))&&Date.parse(ref.historicalFrom)<=entry*86400000+10800000;
+}
