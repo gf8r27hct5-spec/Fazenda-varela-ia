@@ -48,7 +48,7 @@ begin
  new.peso_entrada:=a.peso_entrada;new.peso_final:=s.peso_final;new.aquisicao:=a.valor_compra;new.receita:=s.valor_venda;new.despesas_saida:=s.frete+s.outras_despesas;
  new.usuario_id:=auth.uid();new.criado_em:=clock_timestamp();
  return new;
-end; $;
+end; $$;
 revoke all on function private.snapshot_fechamento_recria() from public,anon,authenticated;
 create trigger snapshot_fechamento_recria before insert on public.fechamentos_recria for each row execute function private.snapshot_fechamento_recria();
 notify pgrst,'reload schema';
