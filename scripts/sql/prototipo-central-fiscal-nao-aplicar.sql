@@ -29,7 +29,8 @@ create table public.notas_fiscais(
  pagamento_original date,
  status_original text not null check(status_original in ('pago','pendente')),
  total_centavos bigint not null check(total_centavos between 1 and 1000000000),
- origem text not null check(origem='foto'),
+ origem text not null check(origem in ('foto','xml')),
+ check(origem<>'xml' or chave_fiscal is not null),
  verificacao_fiscal text not null default 'nao_consultada' check(verificacao_fiscal='nao_consultada'),
  usuario_id uuid not null,
  criado_em timestamptz not null default now(),
@@ -63,20 +64,25 @@ create policy notas_fiscais_proprietario on public.notas_fiscais for select to a
 create policy itens_nota_proprietario on public.itens_nota_fiscal for select to authenticated using(exists(select 1 from public.fazendas f where f.id=itens_nota_fiscal.fazenda_id and f.proprietario_id=(select auth.uid())));
 -- A única operação de escrita dos documentos é atômica e de escopo explícito.
 -- O RPC privado tem privilégios elevados somente para inserir os cabeçalhos/itens protegidos.
-create function private.registrar_nota_fiscal(p_fazenda uuid,p_chave text,p_hash text,p_identidade text,p_fornecedor text,p_numero text,p_data date,p_vencimento date,p_pagamento date,p_status text,p_total bigint,p_itens jsonb)
+-- XML usa origem financeira importacao, mantendo a identidade legada de foto.
+alter table public.transacoes drop constraint nota_identidade_formato;
+alter table public.transacoes add constraint nota_identidade_formato check(nota_identidade is null or (origem in ('foto','importacao') and nota_identidade ~ '^[a-f0-9]{64}$'));
+create function private.registrar_nota_fiscal(p_fazenda uuid,p_chave text,p_hash text,p_identidade text,p_fornecedor text,p_numero text,p_data date,p_vencimento date,p_pagamento date,p_status text,p_total bigint,p_itens jsonb,p_origem text default 'foto')
 returns uuid language plpgsql security definer set search_path='' as $$
 declare u uuid:=auth.uid(); n uuid; tid uuid; h text; item jsonb; ordem int:=0; total numeric:=0; valor bigint; qtd numeric; centro uuid; descricao text; categoria text; unidade text; destino text; hoje date:=(statement_timestamp() at time zone 'America/Belem')::date;
 begin
  if u is null or not exists(select 1 from public.fazendas f where f.id=p_fazenda and f.proprietario_id=u) then raise exception 'Fazenda indisponível' using errcode='42501'; end if;
+ if p_origem is null or p_origem not in ('foto','xml') or (p_origem='xml' and p_chave is null) then raise exception 'Origem ou chave XML inválida' using errcode='22023'; end if;
  if p_chave is not null and not private.chave_fiscal_valida(p_chave) then raise exception 'Chave fiscal inválida' using errcode='22023'; end if;
  if p_hash is null or p_hash !~ '^[a-f0-9]{64}$' or (p_identidade is not null and p_identidade !~ '^[a-f0-9]{64}$') then raise exception 'Identidade inválida' using errcode='22023'; end if;
  if p_fornecedor is null or length(btrim(p_fornecedor)) not between 1 and 180 or (p_numero is not null and length(btrim(p_numero)) not between 1 and 80)
  or p_data is null or p_data>hoje or p_vencimento<p_data or p_pagamento>hoje or p_status is null or p_status not in ('pago','pendente') or (p_status='pago')<>(p_pagamento is not null)
  or p_total is null or p_total not between 1 and 1000000000 then raise exception 'Dados da nota inválidos' using errcode='22023'; end if;
+ if p_chave is not null and to_char(p_data,'YYMM')<>substring(p_chave,3,4) then raise exception 'Emissão diverge da chave' using errcode='22023'; end if;
  if jsonb_typeof(p_itens) is distinct from 'array' then raise exception 'Itens inválidos' using errcode='22023'; end if;
  if jsonb_array_length(p_itens) not between 1 and 40 then raise exception 'Itens inválidos' using errcode='22023'; end if;
  insert into public.notas_fiscais(fazenda_id,chave_fiscal,hash_entrada,fornecedor,numero_documento,data_emissao,vencimento_original,pagamento_original,status_original,total_centavos,origem,usuario_id)
- values(p_fazenda,p_chave,p_hash,btrim(p_fornecedor),nullif(btrim(p_numero),''),p_data,p_vencimento,p_pagamento,p_status,p_total,'foto',u) returning id into n;
+ values(p_fazenda,p_chave,p_hash,btrim(p_fornecedor),nullif(btrim(p_numero),''),p_data,p_vencimento,p_pagamento,p_status,p_total,p_origem,u) returning id into n;
  for item in select value from jsonb_array_elements(p_itens) loop
   ordem:=ordem+1;
   if jsonb_typeof(item) is distinct from 'object' or jsonb_typeof(item->'valor_centavos') is distinct from 'number' or coalesce(item->>'valor_centavos','') !~ '^[0-9]{1,10}$' then raise exception 'Valor inválido' using errcode='22023'; end if;
@@ -91,24 +97,24 @@ begin
   end if;
   total:=total+valor;
   -- Mesmo UUID determinístico utilizado pela versão publicada, inclusive para notas antigas.
-  h:=encode(sha256(convert_to(p_fazenda::text||':foto:'||p_hash||':'||(ordem-1)::text,'UTF8')),'hex');
+  h:=encode(sha256(convert_to(p_fazenda::text||':'||p_origem||':'||p_hash||':'||(ordem-1)::text,'UTF8')),'hex');
   tid:=(substring(h,1,8)||'-'||substring(h,9,4)||'-4'||substring(h,14,3)||'-a'||substring(h,18,3)||'-'||substring(h,21,12))::uuid;
   insert into public.transacoes(id,fazenda_id,tipo,categoria,descricao,valor,centro_custo_id,data_competencia,data_vencimento,data_pagamento,status,fornecedor_cliente,origem,destino_custo_venda,nota_identidade,observacoes)
-  values(tid,p_fazenda,'despesa',categoria,descricao,valor::numeric/100,centro,p_data,p_vencimento,p_pagamento,p_status,btrim(p_fornecedor),'foto',destino,case when ordem=1 then p_identidade else null end,'Nota '||left(p_hash,16)||case when qtd is null then '' else ' | '||qtd::text||' '||coalesce(unidade,'') end);
+  values(tid,p_fazenda,'despesa',categoria,descricao,valor::numeric/100,centro,p_data,p_vencimento,p_pagamento,p_status,btrim(p_fornecedor),case when p_origem='xml' then 'importacao' else 'foto' end,destino,case when ordem=1 then p_identidade else null end,'Nota '||left(p_hash,16)||case when qtd is null then '' else ' | '||qtd::text||' '||coalesce(unidade,'') end);
   insert into public.itens_nota_fiscal(fazenda_id,nota_id,transacao_id,ordem,descricao,categoria,quantidade,unidade,valor_centavos,centro_custo_original,destino_original)
   values(p_fazenda,n,tid,ordem,descricao,categoria,qtd,unidade,valor,centro,destino);
  end loop;
  if total<>p_total then raise exception 'Total da nota divergente' using errcode='22023'; end if;
  return n;
 end $$;
-revoke all on function private.registrar_nota_fiscal(uuid,text,text,text,text,text,date,date,date,text,bigint,jsonb) from public,anon,authenticated;
-grant execute on function private.registrar_nota_fiscal(uuid,text,text,text,text,text,date,date,date,text,bigint,jsonb) to authenticated;
-create function public.registrar_nota_fiscal(p_fazenda uuid,p_chave text,p_hash text,p_identidade text,p_fornecedor text,p_numero text,p_data date,p_vencimento date,p_pagamento date,p_status text,p_total bigint,p_itens jsonb)
+revoke all on function private.registrar_nota_fiscal(uuid,text,text,text,text,text,date,date,date,text,bigint,jsonb,text) from public,anon,authenticated;
+grant execute on function private.registrar_nota_fiscal(uuid,text,text,text,text,text,date,date,date,text,bigint,jsonb,text) to authenticated;
+create function public.registrar_nota_fiscal(p_fazenda uuid,p_chave text,p_hash text,p_identidade text,p_fornecedor text,p_numero text,p_data date,p_vencimento date,p_pagamento date,p_status text,p_total bigint,p_itens jsonb,p_origem text default 'foto')
 returns uuid language sql security invoker set search_path='' as $$
- select private.registrar_nota_fiscal(p_fazenda,p_chave,p_hash,p_identidade,p_fornecedor,p_numero,p_data,p_vencimento,p_pagamento,p_status,p_total,p_itens);
+ select private.registrar_nota_fiscal(p_fazenda,p_chave,p_hash,p_identidade,p_fornecedor,p_numero,p_data,p_vencimento,p_pagamento,p_status,p_total,p_itens,p_origem);
 $$;
-revoke all on function public.registrar_nota_fiscal(uuid,text,text,text,text,text,date,date,date,text,bigint,jsonb) from public,anon,authenticated;
-grant execute on function public.registrar_nota_fiscal(uuid,text,text,text,text,text,date,date,date,text,bigint,jsonb) to authenticated;
+revoke all on function public.registrar_nota_fiscal(uuid,text,text,text,text,text,date,date,date,text,bigint,jsonb,text) from public,anon,authenticated;
+grant execute on function public.registrar_nota_fiscal(uuid,text,text,text,text,text,date,date,date,text,bigint,jsonb,text) to authenticated;
 -- Exportar os documentos digitais e itens, sem fotografia/XML.
 CREATE OR REPLACE FUNCTION public.exportar_dados_fazenda(p_fazenda uuid)
  RETURNS jsonb

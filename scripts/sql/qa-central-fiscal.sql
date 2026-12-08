@@ -6,7 +6,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','f0000000-0000-4000-8000-000000000101',true);
 do $qa$
 declare a uuid:='f0000000-0000-4000-8000-000000000111'; b uuid:='f0000000-0000-4000-8000-000000000112'; c uuid:='f0000000-0000-4000-8000-000000000121'; outro uuid:='f0000000-0000-4000-8000-000000000122';
- k text:='52060433009911002506550120000007800267301615'; x jsonb; n uuid; tid uuid; failed int:=0; backup jsonb;
+ k text:='15261212345678000195650010000001231123456781'; x jsonb; n uuid; tid uuid; failed int:=0; backup jsonb;
 begin
  x:=jsonb_build_array(jsonb_build_object('descricao','Milho QA','categoria','Ração','centro_custo_id',c,'valor_centavos',17000,'destino','venda','quantidade',100,'unidade','kg'),jsonb_build_object('descricao','Soja QA','categoria','Ração','centro_custo_id',c,'valor_centavos',8000,'destino','venda','quantidade',20,'unidade','kg'));
  n:=public.registrar_nota_fiscal(a,k,repeat('a',64),repeat('1',64),'Fornecedor QA','001','2026-12-01','2026-12-31',null,'pendente',25000,x);
@@ -52,3 +52,25 @@ begin
  perform set_config('qa.fiscal.sem_chave',jsonb_build_object('recibos_sem_chave',2,'valor_total',150,'duplicidades_rejeitadas',rejeitados,'backup',true,'atomicidade',true)::text,true);
 end $noqr$;
 select current_setting('qa.fiscal.sem_chave') as resultado_sem_chave;
+
+-- Origem XML e rejeição cruzada foto/XML.
+do $xml$
+declare a uuid:='f0000000-0000-4000-8000-000000000111'; c uuid:='f0000000-0000-4000-8000-000000000121'; k text:='15261212345678000195650010000001231123456781'; k2 text; base text:='1526121234567800019555001000000124112345678'; s int:=0; w int:=2; i int; n uuid; x jsonb; rejected int:=0; b jsonb;
+begin
+ for i in reverse 43..1 loop s:=s+(ascii(substring(base,i,1))-48)*w;w:=case when w=9 then 2 else w+1 end;end loop;
+ k2:=base||case when s%11<2 then '0' else (11-s%11)::text end;
+ x:=jsonb_build_array(jsonb_build_object('descricao','Milho XML QA','categoria','Ração','centro_custo_id',c,'valor_centavos',85000,'destino','venda','quantidade',500,'unidade','kg'));
+ begin perform public.registrar_nota_fiscal(a,k,repeat('f',64),null,'Fornecedor XML','123','2026-12-01',null,null,'pendente',85000,x,'xml');raise exception 'Duplicidade foto para XML aceita';exception when unique_violation then rejected:=rejected+1;end;
+ n:=public.registrar_nota_fiscal(a,k2,repeat('f',64),repeat('3',64),'Fornecedor XML','124','2026-12-01','2026-12-31',null,'pendente',85000,x,'xml');
+ if not exists(select 1 from public.notas_fiscais where id=n and origem='xml' and total_centavos=85000 and chave_fiscal=k2) or not exists(select 1 from public.itens_nota_fiscal i join public.transacoes t on t.fazenda_id=i.fazenda_id and t.id=i.transacao_id where i.nota_id=n and t.origem='importacao' and t.valor=850 and t.nota_identidade=repeat('3',64) and i.quantidade=500) then raise exception 'Origem ou valor XML divergente';end if;
+ begin perform public.registrar_nota_fiscal(a,k2,repeat('9',64),null,'Fornecedor Foto','124','2026-12-01',null,null,'pendente',85000,x);raise exception 'Duplicidade XML para foto aceita';exception when unique_violation then rejected:=rejected+1;end;
+ begin perform public.registrar_nota_fiscal(a,null,repeat('9',64),null,'Fornecedor XML',null,'2026-12-01',null,null,'pendente',85000,x,'xml');raise exception 'XML sem chave aceito';exception when invalid_parameter_value then rejected:=rejected+1;end;
+ begin perform public.registrar_nota_fiscal(a,k2,repeat('9',64),null,'Fornecedor XML','124','2026-11-01',null,null,'pendente',85000,x,'xml');raise exception 'Mês divergente aceito';exception when invalid_parameter_value then rejected:=rejected+1;end;
+ begin perform public.registrar_nota_fiscal(a,null,repeat('9',64),null,'Fornecedor XML',null,'2026-12-01',null,null,'pendente',85000,x,'manual');raise exception 'Origem indevida aceita';exception when invalid_parameter_value then rejected:=rejected+1;end;
+ begin perform public.registrar_nota_fiscal(a,null,repeat('9',64),repeat('3',64),'Fornecedor Foto','124','2026-12-01',null,null,'pendente',85000,x);raise exception 'Identidade XML duplicada por foto aceita';exception when unique_violation then rejected:=rejected+1;end;
+ if rejected<>6 or (select count(*) from public.notas_fiscais where fazenda_id=a)<>4 or (select count(*) from public.transacoes where fazenda_id=a)<>5 then raise exception 'Falha de atomicidade XML';end if;
+ b:=public.exportar_dados_fazenda(a);
+ if (b->'contagens'->>'notas_fiscais')::int<>4 or (b->'contagens'->>'itens_nota_fiscal')::int<>5 then raise exception 'XML ausente no backup';end if;
+ perform set_config('qa.fiscal.xml',jsonb_build_object('xml_registrado',1,'quantidade_kg',500,'valor',850,'bloqueios',rejected,'backup',true,'atomicidade',true)::text,true);
+end $xml$;
+select current_setting('qa.fiscal.xml') as resultado_xml;
