@@ -172,3 +172,15 @@ console.log('RECRIA_CLOSING_REFERENCES: PASS (13 assertions)');
  assert.ok(closedHTML.includes('Conferido v2')&&closedHTML.includes('1270.00')&&closedHTML.includes('Rentabilidade anual conferida')&&closedHTML.includes('Revisões anteriores'));
  assert.ok(render({...baseProps,animals:[{...animalsFixture[0],valor_compra:null}]}).includes('Ficha ou saída com valor ausente'));
  console.log('RECRIA_CLOSING_COMPONENT: PASS');
+
+
+const {feedRecoveryDecision}=await load('../src/lib/recria-reconciliation.ts');
+assert.equal(feedRecoveryDecision(['venda']),'include');
+assert.equal(feedRecoveryDecision(['venda','venda']),'include');
+assert.equal(feedRecoveryDecision(['fora_venda','outra_receita']),'exclude');
+assert.equal(feedRecoveryDecision(['venda','fora_venda']),'review');
+assert.equal(feedRecoveryDecision(['revisar']),'review');
+assert.equal(feedRecoveryDecision(['venda',null]),'review');
+assert.equal(feedRecoveryDecision([]),'review');
+assert.equal(feedRecoveryDecision(['investimento']),'review');
+console.log('RECRIA_FEED_RECOVERY: PASS (8 assertions)');
