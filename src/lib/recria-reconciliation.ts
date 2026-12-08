@@ -53,7 +53,7 @@ export function splitCropExpense(total:number,assigned:number[],stockLinked:bool
 }
 
 type HistoryEvent={animalId:string;lotId:string|null;status:string|null;at:string;initial:boolean};
-type RecordedCost={id:string;day:string;cents:number|null;lotId:string|null;animalId:string|null;basis:'day'|'period'};
+type RecordedCost={id:string;day:string;cents:number|null;lotId:string|null;animalId:string|null;basis:'day'|'period';expectedHeads?:number|null};
 /** Read-only allocation of known, reconciled cost lines. Missing historical coverage is not zero. */
 export function allocateHistoricalCosts(events:HistoryEvent[],animalIds:string[],costs:RecordedCost[],start:string,end:string){
  const parse=(d:string)=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return NaN;const t=Date.parse(d+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===d?t:NaN;};
@@ -88,6 +88,7 @@ export function allocateHistoricalCosts(events:HistoryEvent[],animalIds:string[]
   }else{
    eligible=[...weights].map(([id,lots])=>({id,weight:c.lotId?lots.get(c.lotId)??0:[...lots.values()].reduce((n,v)=>n+v,0)})).filter(w=>w.weight>0);
   }
+  if(c.expectedHeads!==undefined&&(c.basis!=='day'||c.expectedHeads===null||!Number.isSafeInteger(c.expectedHeads)||c.expectedHeads<=0||eligible.length!==c.expectedHeads))return null;
   const allocated=allocateShared(c.cents,eligible);if(!allocated)return null;
   total+=c.cents;if(!valid(total))return null;
   for(const a of allocated){const next=(result.get(a.id)??0)+a.cents;if(!valid(next))return null;result.set(a.id,next);}
