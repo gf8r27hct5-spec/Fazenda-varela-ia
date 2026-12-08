@@ -44,3 +44,45 @@ export function simulateSiloTransfer(origin:{kg:number;value:number},destination
 export function previewLatestMovementReversal(rows:{id:string;tipo:string;quantidade_kg:unknown}[],target:string,reversed:string[],reason:string){if(!target||reason.trim().length<5||reason.trim().length>1000||reversed.includes(target)||new Set(rows.map(r=>r.id)).size!==rows.length)return null;const active=rows.filter(r=>!reversed.includes(r.id));if(active.at(-1)?.id!==target)return null;const before=siloBalance(active),after=siloBalance(active.slice(0,-1));if(!before||!after||before.balance<0||after.balance<0)return null;return {target,before:before.balance,after:after.balance,delta:after.balance-before.balance,reason:reason.trim()};}
 
 export function periodFeedingCost(rows:{lot:string;day:string;cost:number|null}[],lot:string,start:string,end:string){const parse=(d:string)=>{const t=Date.parse(d+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===d?t:NaN;};const a=parse(start),b=parse(end),days=(b-a)/86400000;if(!lot||!Number.isSafeInteger(days)||days<1||days>366)return null;const selected=rows.filter(r=>r.lot===lot&&r.day>=start&&r.day<end),seen=new Set<string>();let known=0,total=0;for(const r of selected){if(!Number.isFinite(parse(r.day))||seen.has(r.day))return null;seen.add(r.day);if(r.cost!==null&&Number.isFinite(r.cost)&&r.cost>=0){known++;total+=r.cost;}}return Number.isFinite(total)?{days,registeredDays:seen.size,knownDays:known,knownSubtotal:total,total:known===days?total:null}:null;}
+
+/** Replays every withdrawal, including nonrecoverable ones, at its own silo's moving cost.
+ * Keep the source ID and destination before aggregating by lot/day.
+ * An unknown opening cost stays unknown until all that inventory is exhausted.
+ */
+export function forageMovementCosts(rows:{id:string;tipo:string;kg:number;unitCost:number|null;lot:string;day:string;destination:unknown}[]){
+ let kg=0,value:number|null=0;const seen=new Set<string>();
+ const supplies:{id:string;lot:string;day:string;kg:number;cost:number|null;destination:unknown}[]=[];
+ for(const r of rows){
+  if(!r.id||seen.has(r.id)||!Number.isFinite(r.kg)||r.kg<=0)return null;seen.add(r.id);
+  const t=Date.parse(r.day+'T00:00:00Z');if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==r.day)return null;
+  if(r.tipo==='colheita'||r.tipo==='saldo_inicial'){
+   if(r.unitCost!==null&&(!Number.isFinite(r.unitCost)||r.unitCost<0))return null;
+   value=value===null||r.unitCost===null?null:value+r.kg*r.unitCost;kg+=r.kg;
+  }else if(r.tipo==='fornecimento'||r.tipo==='perda'){
+   if(kg<=0||r.kg>kg+1e-7)return null;const removed=Math.min(kg,r.kg),cost=value===null?null:removed*value/kg;
+   if(r.tipo==='fornecimento'){if(!r.lot)return null;supplies.push({id:r.id,lot:r.lot,day:r.day,kg:removed,cost,destination:r.destination});}
+   kg-=removed;if(value!==null&&cost!==null)value-=cost;
+   if(kg<1e-7){kg=0;value=0;}
+  }else return null;
+  if(!Number.isFinite(kg)||(value!==null&&!Number.isFinite(value)))return null;
+ }
+ return supplies;
+}
+/** Aggregate explicitly recoverable movements only; reconcile selected IDs against the physical ledger. */
+export function recoverableForageCosts(expected:{id:string;lot:string;day:string;kg:number;destination:unknown}[],valued:ReturnType<typeof forageMovementCosts>[]){
+ const all=valued.flatMap(v=>v??[]),seen=new Set<string>(),groups=new Map<string,{lot:string;day:string;kg:number;cost:number|null}>();
+ if(new Set(all.map(x=>x.id)).size!==all.length)return null;
+ let pending=0;
+ for(const e of expected){
+  if(!e.id||seen.has(e.id)||!e.lot||!Number.isFinite(e.kg)||e.kg<=0)return null;seen.add(e.id);
+  if(e.destination==='fora_venda'||e.destination==='outra_receita')continue;
+  if(e.destination!=='venda'){pending++;continue;}
+  const match=all.find(x=>x.id===e.id),cost=match&&match.lot===e.lot&&match.day===e.day&&match.destination===e.destination&&Math.abs(match.kg-e.kg)<1e-6?match.cost:null;
+  if(cost===null||!Number.isFinite(cost)||cost<0)pending++;
+  const key=JSON.stringify([e.lot,e.day]),old=groups.get(key);
+  const nextCost=cost===null||old?.cost===null?null:(old?.cost??0)+cost;
+  if(nextCost!==null&&!Number.isFinite(nextCost))return null;
+  groups.set(key,{lot:e.lot,day:e.day,kg:(old?.kg??0)+e.kg,cost:nextCost});
+ }
+ return {pending,rows:[...groups.values()]};
+}
