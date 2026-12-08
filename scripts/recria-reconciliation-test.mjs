@@ -209,3 +209,14 @@ assert.equal(forageMovementCosts([silageEntry('in',100,0.2),silageOut('out',101,
 assert.equal(forageMovementCosts([silageEntry('in',100,0.2),silageOut('out',50,'venda'),silageOut('out',20,'venda')]),null);
 assert.equal(forageMovementCosts([silageEntry('in',100,0.2),{...silageOut('out',50,'venda'),day:'2026-02-30'}]),null);
 console.log('RECRIA_MIXED_FORAGE_RECOVERY: PASS (15 assertions)');
+
+
+const {customCostPeriod}=await load('../src/lib/animal-cost.ts');
+assert.deepEqual(customCostPeriod('2026-12-08','2026-09-02','2026-12-01'),{start:'2026-09-02',end:'2026-12-01',days:91});
+assert.equal(customCostPeriod('2026-12-08','2026-02-30','2026-12-01'),null);
+assert.equal(customCostPeriod('2026-12-08','2026-12-01','2026-11-30'),null);
+assert.equal(customCostPeriod('2026-12-08','2026-12-01','2026-12-09'),null);
+assert.equal(customCostPeriod('2026-12-08','2025-01-01','2026-12-01'),null);
+assert.equal(referenceCoversCycle({...refCost,start:'2026-09-01'},sourceAnimal,sourceExit),false);
+assert.equal(referenceCoversCycle({...refCost,end:'2026-12-02'},sourceAnimal,sourceExit),false);
+console.log('RECRIA_EXACT_CYCLE: PASS (7 assertions)');
