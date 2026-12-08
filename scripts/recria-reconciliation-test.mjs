@@ -88,3 +88,30 @@ assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[costFixture[0],costF
 assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[],'2026-12-01','2026-12-04'),null);
 assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...costFixture[0],day:'2026-02-30'}],'2026-12-01','2026-12-04'),null);
 console.log('RECRIA_HISTORICAL_INDIVIDUAL: PASS (8 assertions)');
+
+
+const {closingMetrics,latestClosings,summarizeClosings,moneyCents}=await load('../src/lib/recria-closing.ts');
+const closingBase={saida_id:'sale-a',versao:1,lote_id:'x',data_entrada:'2026-09-02',data_saida:'2026-12-01',peso_entrada:300,peso_final:390,aquisicao:3000,receita:4680,despesas_saida:100,suplemento:100,silagem:100,sanidade:50,mao_obra:50,demais_diretos:0,compartilhados:0};
+const cm1=closingMetrics(closingBase);
+assert.equal(cm1.total,340000);assert.equal(cm1.profit,128000);assert.equal(cm1.operating,30000);
+assert.equal(cm1.days,90);assert.equal(cm1.gmd,1);
+assert.ok(Math.abs(cm1.breakEven-3400/390)<1e-9);
+assert.ok(Math.abs(cm1.margin-1280/4680*100)<1e-9);
+assert.ok(Math.abs(cm1.roi-1280/3400*100)<1e-9);
+assert.equal(closingMetrics({...closingBase,silagem:null}),null);
+assert.equal(closingMetrics({...closingBase,sanidade:''}),null);
+assert.equal(closingMetrics({...closingBase,mao_obra:-1}),null);
+assert.equal(closingMetrics({...closingBase,peso_final:null}).gmd,null);
+assert.equal(closingMetrics({...closingBase,data_entrada:null}).daily,null);
+assert.equal(closingMetrics({...closingBase,receita:0}).margin,null);
+assert.equal(moneyCents('0'),0);assert.equal(moneyCents('1e2'),null);
+const revised={...closingBase,versao:2,suplemento:110};
+const other={...closingBase,saida_id:'sale-b',data_saida:'2026-11-30',lote_id:'y'};
+assert.deepEqual(latestClosings([closingBase,revised,other]),[revised,other]);
+assert.equal(latestClosings([closingBase,closingBase]),null);
+const months=summarizeClosings([closingBase,revised,other],'month');
+assert.equal(months.length,2);assert.equal(months[0].profit,127000);
+const annual=summarizeClosings([closingBase,revised,other],'year');
+assert.equal(annual[0].heads,2);assert.equal(annual[0].profit,255000);
+assert.equal(summarizeClosings([closingBase,revised,other],'lot').length,2);
+console.log('RECRIA_CONFIRMED_CLOSING: PASS (23 assertions)');
