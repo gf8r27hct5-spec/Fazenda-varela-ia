@@ -4,8 +4,8 @@ import {money} from '@/lib/farm';
 import {allocateShared,auditedDailyWeights,splitCropExpense} from '@/lib/recria-reconciliation';
 type Row=Record<string,unknown>;
 export function CostReconciliationPreview({lots,animals,transactions,movements,consumption,history,silage,harvests,forageCosts,start,end}:{lots:Row[];animals:Row[];transactions:Row[];movements:Row[];consumption:Row[];history:Row[];silage:Row[];harvests:Row[];forageCosts:Row[];start:string;end:string}){
- const cents=(v:unknown)=>v==null||v===''||!Number.isFinite(Number(v))||Number(v)<0?null:Math.round(Number(v)*100);
- const sum=(rows:Row[],key:string)=>{const a=rows.map(r=>cents(r[key]));return a.some(v=>v===null)?null:a.reduce<number>((n,v)=>n+v!,0)};
+ const cents=(v:unknown)=>{if(typeof v!=='number'&&(typeof v!=='string'||!v.trim()))return null;const n=Number(v),rounded=Math.round(n*100);return Number.isFinite(n)&&n>=0&&Number.isSafeInteger(rounded)?rounded:null;};
+ const sum=(rows:Row[],key:string)=>{const a=rows.map(r=>cents(r[key]));const total=a.reduce<number>((n,v)=>n+(v??0),0);return a.some(v=>v===null)||!Number.isSafeInteger(total)?null:total};
  const inPeriod=(v:unknown)=>typeof v==='string'&&v>=start&&v<=end;
  const selected=transactions.filter(t=>inPeriod(t.data_competencia)&&t.tipo==='despesa'&&t.status!=='cancelado'&&t.destino_custo_venda==='venda'&&!t.aquisicao_animal&&t.origem!=='saida');
  const linked=new Set(movements.filter(m=>m.tipo==='entrada'&&m.transacao_id).map(m=>m.transacao_id));
