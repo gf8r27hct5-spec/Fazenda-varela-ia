@@ -43,5 +43,5 @@ export function referenceCostCategory(row:Row):CostField|null{
 }
 export function referenceCoversCycle(ref:ClosingReference,animal:Row,exit:Row){
  const entry=day(animal.data_entrada),last=day(exit.data_saida),start=day(ref.start),end=day(ref.end);
- return !ref.review&&entry!==null&&last!==null&&start!==null&&end!==null&&last>=entry&&start<=entry&&end>=last&&ref.historicalFrom!==null&&Number.isFinite(Date.parse(ref.historicalFrom))&&Date.parse(ref.historicalFrom)<=entry*86400000+10800000;
+ return !ref.review&&entry!==null&&last!==null&&start!==null&&end!==null&&last>=entry&&start===entry&&end===last&&ref.historicalFrom!==null&&Number.isFinite(Date.parse(ref.historicalFrom))&&Date.parse(ref.historicalFrom)<=entry*86400000+10800000;
 }
