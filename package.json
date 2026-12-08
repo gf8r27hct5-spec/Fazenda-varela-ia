@@ -15,7 +15,7 @@
     "test:custo-animal": "node scripts/animal-cost-test.mjs",
     "test:pastagens": "node scripts/pasture-status-test.mjs",
     "test:aquisicao": "node scripts/acquisition-qa-test.mjs",
-    "test:nota": "node scripts/receipt-identity-test.mjs",
+    "test:nota": "node scripts/receipt-identity-test.mjs && node scripts/fiscal-key-test.mjs",
     "test:parcelas": "node scripts/settlement-projection-test.mjs",
     "test:conciliacao": "node scripts/settlement-report-test.mjs",
     "test:planejamento-rural": "node scripts/farm-planning-test.mjs",
