@@ -1,0 +1,28 @@
+import {Card,Stat} from '@/components/app-shell';
+import {money,number,date} from '@/lib/farm';
+import {closingMetrics,costFields,costLabels,latestClosings,summarizeClosings,moneyCents} from '@/lib/recria-closing';
+import {saveRecriaClosing} from '@/app/painel/custo-animal/actions';
+type Row=Record<string,unknown>;
+export function RecriaClosing({exits,animals,lots,rows,status}:{exits:Row[];animals:Row[];lots:Row[];rows:Row[];status?:string}){
+ const sales=exits.filter(e=>['venda','abate','morte'].includes(String(e.tipo))).sort((a,b)=>String(b.data_saida).localeCompare(String(a.data_saida)));
+ const latest=latestClosings(rows);
+ const byId=new Map((latest??[]).map(r=>[r.saida_id,r]));
+ const m=(v:unknown)=>{const c=moneyCents(v);return money(c===null?null:c/100);};
+ const summary=(kind:'month'|'year'|'lot',label:string)=>{
+ const list=summarizeClosings(rows,kind);
+ return <section><h3>{label}</h3>{list?.length?<div>{list.map(r=><div className="data-row" key={r.key}><span>{kind==='lot'?String(lots.find(l=>l.id===r.key)?.nome??'Lote não identificado'):kind==='month'?r.key.slice(5)+'/'+r.key.slice(0,4):r.key}<small>{r.heads} saídas conferidas · Receita {money(r.revenue/100)} · Custo {money(r.cost/100)}</small></span><b>{money(r.profit/100)}<small>Margem {number(r.margin,2)}% · ROI {number(r.roi,2)}%</small></b></div>)}</div>:<p>Nenhum fechamento disponível.</p>}</section>;
+ };
+ return <div id="fechamento"><Card title="Fechamento conferido por venda">
+ <p className="section-note">A aquisição, receita, despesas da saída, pesos e datas vêm da ficha e da saída registrada no sistema. Confirme o custo efetivamente atribuído ao animal ao longo de todo o ciclo. Não inclua compras de estoque novamente: use apenas a alimentação consumida. Inclua somente despesas selecionadas para recuperação na venda. Benfeitorias e custos de outras atividades continuam no financeiro geral. Registre zero somente quando comprovadamente não houve custo.</p>
+ {status==='salvo'&&<p role="status">Fechamento registrado com histórico de revisão.</p>}{status==='erro'&&<p role="alert">Não foi possível gravar. Confira os valores, a ficha do animal e a permissão de proprietário.</p>}
+ {!latest?<p role="alert">Inconsistência nos fechamentos: relatório bloqueado.</p>:<><div className="stat-grid"><Stat label="Saídas registradas" value={sales.length}/><Stat label="Fechamentos conferidos" value={sales.filter(e=>byId.has(e.id)).length}/><Stat label="Saídas sem conferência" value={sales.filter(e=>!byId.has(e.id)).length}/></div><p className="section-note">As consolidações incluem somente a última revisão de cada saída conferida, por competência da venda, e não representam fluxo de caixa ou a rentabilidade das saídas pendentes.</p>
+ {summary('month','Rentabilidade mensal conferida')}{summary('year','Rentabilidade anual conferida')}{summary('lot','Comparação por lote de saída')}
+ {sales.map(e=>{const a=animals.find(x=>x.id===e.animal_id),r=byId.get(e.id),metrics=r?closingMetrics(r):null;const baseKnown=[a?.valor_compra,e.valor_venda,e.frete,e.outras_despesas].every(v=>moneyCents(v)!==null);
+ return <details className="app-card" key={String(e.id)}><summary><strong>{String(a?.identificacao??e.animal_id)} · {date(String(e.data_saida))}</strong> · {r?'Conferido v'+String(r.versao):'Pendente'}</summary>
+ <p>Receita registrada: {m(e.valor_venda)} · Aquisição: {m(a?.valor_compra)} · Frete: {m(e.frete)} · Outras despesas da saída: {m(e.outras_despesas)}.</p>
+ {metrics&&<><div className="stat-grid"><Stat label="Resultado conferido" value={money(metrics.profit/100)}/><Stat label="Custo total" value={money(metrics.total/100)}/><Stat label="Margem sobre receita" value={metrics.margin===null?'—':number(metrics.margin,2)+'%'}/><Stat label="Retorno sobre custo" value={metrics.roi===null?'—':number(metrics.roi,2)+'%'}/><Stat label="GMD" value={metrics.gmd===null?'—':number(metrics.gmd,3)+' kg/dia'}/><Stat label="Operacional por dia" value={money(metrics.daily)}/><Stat label="Operacional por kg ganho" value={money(metrics.perKg)}/><Stat label="Equilíbrio por kg vivo" value={money(metrics.breakEven)}/></div><p>Última conferência: {String(r?.justificativa)}</p><p className="section-note">Salvar novamente cria uma revisão; os valores anteriores permanecem no histórico.</p></>}
+ {!baseKnown?<p role="alert">Ficha ou saída com valor ausente. Complete os registros antes de fechar.</p>:<form className="entry-form" action={saveRecriaClosing}><input type="hidden" name="saida_id" value={String(e.id)}/>{costFields.map((k,i)=><label key={k}>{costLabels[i]} (R$)<input type="number" name={k} min="0" step="0.01" required defaultValue={r?String(r[k]):undefined}/></label>)}<label>Fontes, critérios de rateio e despesas excluídas<textarea name="justificativa" required minLength={10} maxLength={2000} defaultValue={r?String(r.justificativa):undefined}/></label><label><input type="checkbox" required name="confirmacao" value="sim"/> Conferi o ciclo completo, os custos registrados e seus vínculos; não há despesas duplicadas nem valores estimados nestes campos.</label><button type="submit">{r?'Registrar nova revisão':'Confirmar fechamento'}</button></form>}
+ {rows.filter(x=>x.saida_id===e.id).length>1&&<details><summary>Revisões anteriores</summary>{rows.filter(x=>x.saida_id===e.id&&x.id!==r?.id).sort((a,b)=>Number(b.versao)-Number(a.versao)).map(x=><p key={String(x.id)}>v{String(x.versao)} · {String(x.criado_em).slice(0,10)} · {money((closingMetrics(x)?.profit??0)/100)} · {String(x.justificativa)}</p>)}</details>}
+ </details>;})}{!sales.length&&<p>Nenhuma venda, abate ou morte registrada. O fechamento será disponibilizado quando houver saídas reais.</p>}</>}
+ </Card></div>;
+}
