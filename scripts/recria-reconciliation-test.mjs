@@ -228,3 +228,24 @@ assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...dailyFeed,expect
 assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...dailyFeed,expectedHeads:0}],'2026-12-01','2026-12-04'),null);
 assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...dailyFeed,basis:'period'}],'2026-12-01','2026-12-04'),null);
 console.log('RECRIA_FEED_HEADCOUNT: PASS (5 assertions)');
+
+
+ // Exercise actual report integration, including source-specific silage and headcount validation.
+ const reportSource=await readFile(new URL('../src/components/cost-reconciliation-preview.tsx',import.meta.url),'utf8');
+ const reportJS=ts.transpileModule(reportSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+ const reportModule={exports:{}};
+ let captured;
+ const reportDeps={...deps,'@/components/recria-closing':{RecriaClosing:props=>{captured=props;return React.createElement('div',null,'QA closing');}},'@/lib/silo-capacity':await load('../src/lib/silo-capacity.ts'),'@/lib/recria-reconciliation':await load('../src/lib/recria-reconciliation.ts')};
+ new Function('require','exports','module',reportJS)(name=>reportDeps[name]??requireNode(name),reportModule.exports,reportModule);
+ const report=reportModule.exports.CostReconciliationPreview;
+ const reportProps={lots:[{id:'x',nome:'QA corte',sistema:'corte'}],animals:[{id:'a',identificacao:'QA A',lote_id:'x',sistema:'corte',status:'ativo'},{id:'b',identificacao:'QA B',lote_id:'x',sistema:'corte',status:'ativo'}],transactions:[],movements:[],consumption:[],history:['a','b'].map(id=>({animal_id:id,lote_novo:'x',status_novo:'ativo',registrado_em:'2026-12-01T03:00:00Z',origem:'marco_inicial'})),silage:[{id:'a-in',silo_id:'a',colheita_id:'harvest-a',tipo:'colheita',data_movimento:'2026-11-30',criado_em:'2026-11-30T12:00:00Z',quantidade_kg:1000},{id:'b-in',silo_id:'b',colheita_id:'harvest-b',tipo:'colheita',data_movimento:'2026-11-30',criado_em:'2026-11-30T12:00:00Z',quantidade_kg:1000},{id:'a-out',silo_id:'a',lote_id:'x',tipo:'fornecimento',data_movimento:'2026-12-01',criado_em:'2026-12-01T12:00:00Z',quantidade_kg:100,destino_custo_venda:'venda'},{id:'b-out',silo_id:'b',lote_id:'x',tipo:'fornecimento',data_movimento:'2026-12-01',criado_em:'2026-12-01T12:00:00Z',quantidade_kg:200,destino_custo_venda:'fora_venda'}],harvests:[{id:'harvest-a',safra_id:'crop-a',quantidade_kg:1000},{id:'harvest-b',safra_id:'crop-b',quantidade_kg:1000}],forageCosts:[{safra_id:'crop-a',valor_atribuido:200},{safra_id:'crop-b',valor_atribuido:500}],silageHeads:[{lote_id:'x',data_trato:'2026-12-01',cabecas:2}],start:'2026-12-01',end:'2026-12-01',exits:[],closingRows:[]};
+ const renderReport=props=>{captured=undefined;renderToStaticMarkup(React.createElement(report,props));assert.ok(captured);return captured.references;};
+ const refs=renderReport(reportProps);
+ assert.equal(refs.length,2);assert.equal(refs.reduce((sum,r)=>sum+r.amounts.silagem,0),2000);assert.ok(refs.every(r=>!r.review&&r.amounts.silagem===1000));
+ assert.deepEqual(renderReport({...reportProps,silageHeads:[]}),[]);
+ assert.deepEqual(renderReport({...reportProps,silageHeads:[{...reportProps.silageHeads[0],cabecas:1}]}),[]);
+ const reviewRefs=renderReport({...reportProps,consumption:[{id:'pending',lote_id:'x',data_consumo:'2026-12-01',cabecas:2,custo_total:10,destino_custo_venda:'revisar'}]});
+ assert.ok(reviewRefs.length===2&&reviewRefs.every(r=>r.review));
+ const supplementRefs=renderReport({...reportProps,consumption:[{id:'selected',lote_id:'x',data_consumo:'2026-12-01',cabecas:2,custo_total:30,destino_custo_venda:'venda'},{id:'excluded',lote_id:'x',data_consumo:'2026-12-01',cabecas:2,custo_total:70,destino_custo_venda:'fora_venda'}]});
+ assert.ok(supplementRefs.every(r=>r.amounts.suplemento===1500&&r.amounts.silagem===1000&&!r.review));
+ console.log('RECRIA_REPORT_INTEGRATION: PASS (7 assertions)');
