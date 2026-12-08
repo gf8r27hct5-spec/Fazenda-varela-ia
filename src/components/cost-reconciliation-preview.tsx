@@ -61,7 +61,7 @@ export function CostReconciliationPreview({lots,animals,transactions,movements,c
  let ambiguous=false;
  for(const x of splits){if(x.split===null){ambiguous=true;continue;}if(x.split.remaining===0)continue;const k=referenceCostCategory(x.t);if(k===null){ambiguous=true;continue;}const row=selectedCosts.find(c=>c.id===String(x.t.id));if(row){const group=categoryCosts.get(k)??[];group.push(row);categoryCosts.set(k,group);}}
  const amountsByAnimal=new Map<string,ClosingReference['amounts']>();
- const allocateCategory=(k:CostField,costs:typeof selectedCosts|typeof supplementCosts)=>{
+ const allocateCategory=(k:CostField,costs:Parameters<typeof allocateHistoricalCosts>[2])=>{
   if(!historicalValid||!costs.length)return;
   const result=allocateHistoricalCosts(events,ids,costs,start,end);
   if(!result){ambiguous=true;return;}
@@ -70,7 +70,7 @@ export function CostReconciliationPreview({lots,animals,transactions,movements,c
  for(const k of costFields){if(k==='suplemento'||k==='silagem')continue;allocateCategory(k,categoryCosts.get(k)??[]);}
  const recoverySupplement=supplementCosts.filter(c=>feedRecoveryDecision([used.find(r=>'supp:'+String(r.id)===c.id)?.destino_custo_venda])==='include');
  const recovery=recoverableForageCosts(forage.filter(m=>activity(m.lote_id)==='corte').map(m=>({id:String(m.id),lot:String(m.lote_id),day:String(m.data_movimento),kg:Number(m.quantidade_kg),destination:m.destino_custo_venda})),sources);
- const recoverySilage=(recovery?.rows??[]).map(c=>({id:'silage-recoverable:'+JSON.stringify([c.lot,c.day]),day:c.day,cents:c.cost===null?null:cents(c.cost),lotId:c.lot,animalId:null,basis:'day' as const}));
+ const recoverySilage=(recovery?.rows??[]).map(c=>({id:'silage-recoverable:'+JSON.stringify([c.lot,c.day]),day:c.day,cents:c.cost===null?null:cents(c.cost),lotId:c.lot,animalId:null,basis:'day' as const,expectedHeads:forageHeads(c.lot,c.day)}));
  const pendingFeed=used.some(c=>activity(c.lote_id)==='corte'&&feedRecoveryDecision([c.destino_custo_venda])==='review')||recovery===null||recovery.pending>0;
  if(unknownFeed===0)allocateCategory('suplemento',recoverySupplement);
  if(unknownFeed===0&&recovery!==null&&recovery.pending===0)allocateCategory('silagem',recoverySilage);
