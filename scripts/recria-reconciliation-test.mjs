@@ -231,6 +231,16 @@ assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...dailyFeed,expect
 assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...dailyFeed,expectedHeads:0}],'2026-12-01','2026-12-04'),null);
 assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...dailyFeed,basis:'period'}],'2026-12-01','2026-12-04'),null);
 console.log('RECRIA_FEED_HEADCOUNT: PASS (5 assertions)');
+const swapHistory=[...histFixture,{animalId:'a',lotId:'y',status:'ativo',at:'2026-12-02T15:00:00Z',initial:false},{animalId:'b',lotId:'z',status:'ativo',at:'2026-12-02T16:00:00Z',initial:false}];
+assert.equal(allocateHistoricalCosts(swapHistory,['a','b'],[dailyFeed],'2026-12-01','2026-12-04'),null);
+assert.equal(allocateHistoricalCosts(swapHistory,['a','b'],[{...dailyFeed,day:'2026-12-01'}],'2026-12-01','2026-12-04').totalCents,200);
+const swapSameCount=[...histFixture,{animalId:'c',lotId:'y',status:'ativo',at:'2026-12-01T03:00:00Z',initial:true},{animalId:'a',lotId:'y',status:'ativo',at:'2026-12-02T15:00:00Z',initial:false},{animalId:'c',lotId:'x',status:'ativo',at:'2026-12-02T15:00:00Z',initial:false}];
+assert.equal(allocateHistoricalCosts(swapSameCount,['a','b','c'],[dailyFeed],'2026-12-01','2026-12-04'),null);
+const noop=[...histFixture,{animalId:'a',lotId:'x',status:'ativo',at:'2026-12-02T15:00:00Z',initial:false}];
+assert.equal(allocateHistoricalCosts(noop,['a','b'],[dailyFeed],'2026-12-01','2026-12-04').totalCents,200);
+assert.equal(allocateHistoricalCosts(histFixture,['a','b'],[{...dailyFeed,day:'2026-12-03',expectedHeads:1,lotId:'y'}],'2026-12-01','2026-12-04').totalCents,200);
+assert.equal(allocateHistoricalCosts([...histFixture,{animalId:'c',lotId:'z',status:'ativo',at:'2026-12-02T15:00:00Z',initial:false}],['a','b','c'],[dailyFeed],'2026-12-01','2026-12-04').totalCents,200);
+console.log('RECRIA_INTRADAY_FEED: PASS (6 assertions)');
 
 
  // Exercise actual report integration, including source-specific silage and headcount validation.
