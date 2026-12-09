@@ -17,7 +17,7 @@ export default async function Overhead({searchParams}:{searchParams:Promise<{fab
  if(fr.error||!fr.data||cr.error)return unavailable('Não foi possível consultar a fabricação ou o custeio.');
  const f=fr.data,kg=Number(f.peso_produzido_kg),ingredients=Number(f.custo_ingredientes);
  if(!Number.isFinite(kg)||kg<=0||!Number.isFinite(ingredients)||ingredients<=0)return unavailable('Peso ou custo de ingredientes inválido.');
- const summary=<Card title="Fabricação de "+date(f.data_producao)><div className="stat-grid"><Stat label="Produção efetiva" value={number(kg,3)+' kg'}/><Stat label="Ingredientes" value={money(ingredients)}/><Stat label="Custo de ingredientes/kg" value={money(ingredients/kg)}/></div><p className="section-note">Identificador: {f.id}. O custeio é gerencial; não altera a valorização do estoque nem cria despesas.</p></Card>;
+ const summary=<Card title={"Fabricação de "+date(f.data_producao)}><div className="stat-grid"><Stat label="Produção efetiva" value={number(kg,3)+' kg'}/><Stat label="Ingredientes" value={money(ingredients)}/><Stat label="Custo de ingredientes/kg" value={money(ingredients/kg)}/></div><p className="section-note">Identificador: {f.id}. O custeio é gerencial; não altera a valorização do estoque nem cria despesas.</p></Card>;
  if(cr.data){
   const c=cr.data,ir=await db.from('itens_custeio_fabricacao_racao').select('id,categoria,origem,transacao_id,valor,valor_despesa_snapshot,descricao').eq('fazenda_id',farm.id).eq('custeio_id',c.id).order('id').limit(21);
   if(ir.error||(ir.data||[]).length>20)return unavailable('Itens do custeio indisponíveis.');
