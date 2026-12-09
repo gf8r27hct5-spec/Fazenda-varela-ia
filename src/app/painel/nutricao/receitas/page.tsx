@@ -17,7 +17,7 @@ export default async function Recipes({searchParams}:{searchParams:Promise<Param
  if(rr.error||sr.error||(rr.data||[]).length>500||(sr.data||[]).length>500)return shell(<Card><p role="alert">Não foi possível consultar o cadastro completo de receitas e estoque. Nenhuma gravação foi disponibilizada.</p></Card>);
  const recipes=rr.data||[],stocks=nutritionStock(farm.id,sr.data||[]),selected=recipes.find(r=>r.id===q.receita);
  if(q.receita&&(!recipeUuid(q.receita)||!selected))return shell(<Card><Empty title="Receita indisponível" description="Selecione uma receita da fazenda." href={base} label="Voltar ao cadastro"/></Card>);
- let versions:{id:string;versao:number;motivo:string;peso_kg:number;custo_estimado:number|null;criado_em:string}[]=[],lines:{versao_id:string;estoque_id:string;ordem:number;nome_original:string;quantidade_kg:number;custo_kg_snapshot:number|null}[]=[];
+ let versions:{id:string;versao:number;motivo:string;peso_kg:number;custo_estimado:number|null;criado_em:string}[]=[];const lines:{versao_id:string;estoque_id:string;ordem:number;nome_original:string;quantidade_kg:number;custo_kg_snapshot:number|null}[]=[];
  if(selected){
   const vr=await db.from('versoes_receita_racao').select('id,versao,motivo,peso_kg,custo_estimado,criado_em').eq('fazenda_id',farm.id).eq('receita_id',selected.id).order('versao',{ascending:false}).limit(101);
   if(vr.error||!vr.data?.length)return shell(<Card><p role="alert">Histórico indisponível. Nenhuma versão será alterada.</p></Card>);
