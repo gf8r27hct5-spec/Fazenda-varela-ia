@@ -2,10 +2,12 @@ import Link from 'next/link';
 import {AppShell,Heading,Card,Stat,Empty} from '@/components/app-shell';
 import {farmContext,date,money} from '@/lib/farm';
 import {fiscalHistory,fiscalHistoryFilters,fiscalHistoryTotals,fiscalStatusLabels} from '@/lib/fiscal-history';
+import {fiscalPurchasePrices} from '@/lib/fiscal-purchase-prices';
+import {FiscalPurchasePrices} from '@/components/fiscal-purchase-prices';
 import {destinationLabels,type SaleDestination} from '@/lib/sale-cost-classification';
 export const dynamic='force-dynamic';
 const brl=(n:number|null)=>money(n===null?null:n/100);
-type Params={inicio?:string;fim?:string;fornecedor?:string;produto?:string;referencia?:string;origem?:string;situacao?:string;pagina?:string};
+type Params={inicio?:string;fim?:string;fornecedor?:string;produto?:string;referencia?:string;origem?:string;situacao?:string;pagina?:string;precos?:string};
 export default async function History({searchParams}:{searchParams:Promise<Params>}){
  const {db,farm,user}=await farmContext(),raw=await searchParams;
  const shell=(child:React.ReactNode)=><AppShell farm={farm} active="Registrar"><Heading eyebrow="Central de compras" title="Histórico de notas" aside={<Link className="text-link" href="/painel/notas">Inserir nota</Link>}/>{child}</AppShell>;
@@ -37,7 +39,8 @@ export default async function History({searchParams}:{searchParams:Promise<Param
   history=fiscalHistory(farm.id,headers,items,tx,filter);
  }catch{return shell(<Card><p role="alert">Não foi possível carregar o histórico completo. Reduza o período e tente novamente. Nenhum total parcial foi apresentado.</p><Link href="/painel/notas/historico">Limpar filtros</Link></Card>)}
  const totals=fiscalHistoryTotals(history),pageSize=20,maxPage=Math.max(1,Math.ceil(history.length/pageSize)),page=Math.min(maxPage,Math.max(1,/^\d{1,6}$/.test(raw.pagina||'')?Number(raw.pagina):1));
- const pageLink=(p:number)=>{const query=new URLSearchParams();for(const k of ['inicio','fim','fornecedor','produto','referencia','origem','situacao'] as const)if(typeof raw[k]==='string'&&raw[k])query.set(k,raw[k]);query.set('pagina',String(p));return '/painel/notas/historico?'+query.toString()};
+ const priceData=fiscalPurchasePrices(history,filter.product),pricePages=Math.max(1,Math.ceil(priceData.products.length/15)),pricePage=Math.min(pricePages,Math.max(1,/^\d{1,6}$/.test(raw.precos||'')?Number(raw.precos):1));
+ const pageLink=(p:number,pp=pricePage)=>{const query=new URLSearchParams();for(const k of ['inicio','fim','fornecedor','produto','referencia','origem','situacao'] as const)if(typeof raw[k]==='string'&&raw[k])query.set(k,raw[k]);query.set('pagina',String(p));query.set('precos',String(pp));return '/painel/notas/historico?'+query.toString()};
  return shell(<>
  <Card title="Pesquisar documentos"><form className="entry-form" method="get">
  <label>Fornecedor<input name="fornecedor" maxLength={180} defaultValue={raw.fornecedor||''}/></label><label>Produto<input name="produto" maxLength={180} defaultValue={raw.produto||''}/></label><label>Número ou chave fiscal<input name="referencia" maxLength={80} defaultValue={raw.referencia||''}/></label>
@@ -45,6 +48,8 @@ export default async function History({searchParams}:{searchParams:Promise<Param
  <label>Origem<select name="origem" defaultValue={filter.origin}><option value="">Todas</option><option value="foto">Fotografia</option><option value="xml">XML</option><option value="sem_chave">Sem chave registrada</option></select></label><label>Situação financeira<select name="situacao" defaultValue={filter.status}><option value="">Todas</option>{Object.entries(fiscalStatusLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
  <button type="submit">Filtrar compras</button><Link className="text-link" href="/painel/notas/historico">Limpar filtros</Link></form></Card>
  <Card title="Resumo dos documentos encontrados"><div className="stats-grid"><Stat label="Documentos" value={totals.count}/><Stat label="Valor original" value={brl(totals.originalCents)}/><Stat label="Pago (conciliado)" value={brl(totals.paidCents)}/><Stat label="Em aberto (conciliado)" value={brl(totals.pendingCents)}/><Stat label="Cancelado (conciliado)" value={brl(totals.canceledCents)}/></div><p className="section-note">O filtro de produto seleciona documentos completos; seus totais não representam apenas o produto pesquisado. O histórico contém somente documentos digitais vinculados. Lançamentos antigos sem vínculo permanecem no financeiro.</p>{totals.unreconciled>0&&<p role="alert">{totals.unreconciled} documento(s) com divergência ou cancelamento parcial: confira os vínculos antes de usar os saldos.</p>}</Card>
+ <FiscalPurchasePrices data={priceData} page={pricePage}/>
+ {pricePages>1&&<Card><div className="data-row"><span>Preços: página {pricePage} de {pricePages}</span><span>{pricePage>1&&<Link className="text-link" href={pageLink(page,pricePage-1)}>Anterior </Link>}{pricePage<pricePages&&<Link className="text-link" href={pageLink(page,pricePage+1)}>Próxima</Link>}</span></div></Card>}
  {!history.length&&<Card><Empty title="Nenhuma nota encontrada" description="Altere os filtros ou registre uma nova compra." href="/painel/notas" label="Inserir nota"/></Card>}
  {history.slice((page-1)*pageSize,page*pageSize).map(n=><Card key={n.id}><details><summary><strong>{n.supplier}</strong> — {brl(n.totalCents)} · {fiscalStatusLabels[n.status]}<p className="section-note">{date(n.emission)} · {n.number||'Sem número'} · {n.origin==='xml'?'XML':'Fotografia'} · {n.items.length} item(ns)</p></summary>
  <p className="section-note">{n.key?'Chave fiscal registrada (autorização não consultada).':'Documento sem chave registrada.'}</p>{n.key&&<label>Chave de acesso<input readOnly value={n.key}/></label>}

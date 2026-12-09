@@ -1,0 +1,16 @@
+import {Card,Empty,Stat} from '@/components/app-shell';
+import {date,money} from '@/lib/farm';
+import type {fiscalPurchasePrices} from '@/lib/fiscal-purchase-prices';
+const price=(n:number|null,unit:string)=>n===null?'—':n.toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:4})+' / '+unit;
+const quantity=(n:number,unit:string)=>n.toLocaleString('pt-BR',{maximumFractionDigits:6})+' '+unit;
+export function FiscalPurchasePrices({data,page=1}:{data:ReturnType<typeof fiscalPurchasePrices>;page?:number}){
+ const pageSize=15;
+ return <Card title="Inteligência de preços de compra"><p className="section-note">Compras registradas no período e filtros selecionados, não cotações atuais. Agrupamento por descrição normalizada exata e unidade compatível; marcas, formulações e tamanhos diferentes não são combinados automaticamente. A média é ponderada pela quantidade. Preço original líquido registrado, sem presumir frete ou peso de embalagens.</p>
+ <div className="stats-grid"><Stat label="Grupos comparáveis" value={data.products.length}/><Stat label="Itens considerados" value={data.included}/><Stat label="Itens excluídos" value={data.excluded}/></div>
+ {data.excluded>0&&<p className="section-note">Excluídos: itens cancelados, vínculos divergentes ou duplicados, quantidades ausentes e embalagens sem unidade comparável. Quilos/gramas e litros/mililitros são convertidos por fator exato.</p>}
+ {!data.products.length&&<Empty title="Ainda não há preços comparáveis" description="Registre compras com quantidade e unidade explícitas (kg, L ou unidade)."/>}
+ {data.products.slice((page-1)*pageSize,page*pageSize).map(p=><section className="app-card" key={p.key}><h3>{p.name} — {p.unit}</h3><p className="section-note">{p.documents} documento(s) · {quantity(p.quantity,p.unit)} · {money(p.totalCents/100)} em compras</p><div className="stats-grid"><Stat label="Média ponderada" value={price(p.average,p.unit)}/><Stat label="Última data de compra" value={price(p.latestPrice,p.unit)} detail={date(p.latestDate)}/><Stat label="Data anterior" value={price(p.previousPrice,p.unit)} detail={p.previousDate?date(p.previousDate):'Sem comparação'}/><Stat label="Variação entre datas" value={p.changePct===null?'—':(p.changePct>0?'+':'')+p.changePct.toLocaleString('pt-BR',{maximumFractionDigits:2})+'%'}/><Stat label="Menor preço registrado" value={price(p.lowest,p.unit)}/></div>
+ <details><summary>Comparar fornecedores ({p.suppliers.length})</summary><p className="section-note">Ordenados pela média ponderada histórica. Diferenças de prazo, frete, qualidade e data podem alterar a comparação. Não representa oferta atual.</p>{p.suppliers.map(s=><div className="data-row" key={s.name}><span>{s.name}<small className="section-note"> · {s.documents} documento(s) · última compra {date(s.lastDate)}</small></span><b>{price(s.average,p.unit)}</b></div>)}{!p.suppliers.length&&<p className="section-note">Fornecedor não identificado.</p>}</details>
+ <details><summary>Últimos itens de compra</summary>{p.recent.map(r=><div className="data-row" key={r.itemId}><span>{date(r.date)} · {r.supplier||'Fornecedor não informado'} · {quantity(r.quantity,p.unit)}</span><b>{price(r.price,p.unit)}</b></div>)}</details></section>)}
+ </Card>
+}
