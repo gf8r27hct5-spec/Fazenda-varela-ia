@@ -308,8 +308,10 @@ export async function transferDairyCalfToBeef(form:FormData){
 export async function receiveStockPurchase(form:FormData){
  const {db,id}=await context(),transaction=field(form,'transacao_id'),stock=field(form,'estoque_id'),qty=amount(form,'quantidade'),day=field(form,'data_recebimento');
  if(!uuid(transaction)||!uuid(stock)||!Number.isFinite(qty)||qty<=0||!validDate(day)||field(form,'confirmacao')!=='sim')redirect('/painel/estoque?erro=recebimento-dados');
+ if(field(form,'documento_digital')==='sim'&&process.env.FISCAL_DOCUMENTS_ENABLED!=='true')redirect('/painel/estoque?erro=recebimento');
  const {error}=await db.rpc('receber_compra_estoque',{p_fazenda:id,p_transacao:transaction,p_estoque:stock,p_quantidade:qty,p_data:day});
- if(error){const reason=error.message.includes('já recebida')?'recebimento-duplicado':error.message.includes('saldo anterior')?'recebimento-custo':error.message.includes('data')?'recebimento-dados':'recebimento';redirect('/painel/estoque?erro='+reason);}
+ if(error){const reason=error.message.includes('já recebida')?'recebimento-duplicado':error.message.includes('saldo anterior')?'recebimento-custo':error.code==='22023'||error.message.includes('data')?'recebimento-dados':'recebimento';redirect('/painel/estoque?erro='+reason);}
+ revalidatePath('/painel/notas/historico');revalidatePath('/painel/financeiro');
  done('estoque')
 }
 
