@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const src=await readFile(new URL('../src/lib/feed-recipe.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {recipeIngredients:i,recipeInput:f,recipeEstimate:e}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const m='f0000000-0000-4000-8000-000000000231',s='f0000000-0000-4000-8000-000000000232',n='f0000000-0000-4000-8000-000000000233',ids=[m,s,n],qs=['60','35','5'],fields={recipe:'',name:'Concentrado',previous:'0',reason:'Cadastro inicial',confirmed:'sim'},stocks=[{id:m,name:'Milho',priceKg:1.7,balanceKg:500},{id:s,name:'Soja',priceKg:3.58,balanceKg:300},{id:n,name:'Núcleo',priceKg:10,balanceKg:2}];
+let count=0;const check=fn=>{fn();count++},close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
+const items=i(ids,qs);check(()=>assert.equal(items.length,3));check(()=>assert.equal(i([m],['0.001'])[0].quantidade_kg,.001));check(()=>assert.equal(i([m],['100000'])[0].quantidade_kg,100000));
+for(const [id,q] of [[[m,m],['1','2']],[[m,m.toUpperCase()],['1','2']],[[m],['0']],[[m],['-1']],[[m],['1.1234']],[[m],['100001']],[[m],['1e2']],[[m],['Infinity']],[[m],['']],[[m],[null]],[[m],[1]],[['bad'],['1']],[[m],[]],[[],[]]])check(()=>assert.equal(i(id,q),null));
+check(()=>assert.equal(f(fields,ids,qs).previous,0));check(()=>assert.equal(f({...fields,recipe:m,previous:'1'},ids,qs).name,null));check(()=>assert.equal(f({...fields,recipe:m,previous:'0'},ids,qs),null));check(()=>assert.equal(f({...fields,previous:'1'},ids,qs),null));check(()=>assert.equal(f({...fields,confirmed:''},ids,qs),null));check(()=>assert.equal(f({...fields,reason:'abc'},ids,qs),null));check(()=>assert.equal(f({...fields,name:' '},ids,qs),null));check(()=>assert.equal(f({...fields,previous:'2147483647'},ids,qs),null));
+const r=e(items,stocks);check(()=>close(r.weight,100));check(()=>close(r.total,277.3));check(()=>close(r.priceKg,2.773));check(()=>close(r.lines[0].percent,60));check(()=>close(r.lines[2].missing,3));check(()=>assert.equal(r.allAvailable,true));check(()=>assert.equal(e(items,stocks.slice(0,2)).allAvailable,false));check(()=>assert.equal(e(items,stocks.slice(0,2)).total,null));check(()=>assert.equal(e(items,stocks.map(x=>({...x,priceKg:null}))).total,null));check(()=>assert.equal(e([items[0],items[0]],stocks),null));
+console.log('FEED_RECIPE_QA: PASS ('+count+' assertions)');
