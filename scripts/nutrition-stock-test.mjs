@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const load=async p=>{const src=await readFile(new URL(p,import.meta.url),'utf8');const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;return import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))};
+const {nutritionStock,ingredientPrice,stockRequirements,mixProjection}=await load('../src/lib/nutrition-stock.ts');
+const {mixPlan}=await load('../src/lib/nutrition-plan.ts');
+const row=(id,nome,unidade,quantidade_atual,custo_medio)=>({id,nome,unidade,quantidade_atual,custo_medio,ativo:true,fazenda_id:'A'});
+const stocks=nutritionStock('A',[row('m','Milho','kg',500,1.7),row('s','Soja','kg',300,3.58),row('n','Núcleo','g',25000,.01),row('x','Sem custo','kg',10,null),row('z','Zerado','kg',0,2),row('v','Óleo','L',10,20),{...row('b','Externo','kg',500,1),fazenda_id:'B'},{...row('i','Inativo','kg',500,1),ativo:false},row('d','Duplicado','kg',1,1),row('d','Duplicado','kg',1,2)]);
+let count=0;const check=f=>{f();count++},close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
+check(()=>assert.equal(stocks.length,5));check(()=>assert.equal(stocks.find(s=>s.id==='n').balanceKg,25));check(()=>assert.equal(ingredientPrice('n',null,stocks),10));check(()=>assert.equal(ingredientPrice('m',99,stocks),1.7));check(()=>assert.equal(ingredientPrice('',2.5,stocks),2.5));check(()=>assert.equal(ingredientPrice('x',2.5,stocks),null));check(()=>assert.equal(ingredientPrice('z',2.5,stocks),null));check(()=>assert.equal(ingredientPrice('b',2.5,stocks),null));
+const parts=[{stockId:'m',kg:60},{stockId:'s',kg:35},{stockId:'n',kg:5}],feeds=parts.map(x=>({name:x.stockId,kind:'concentrado',freshKg:x.kg,priceKg:ingredientPrice(x.stockId,null,stocks),dryMatter:null,proteinDM:null}));
+const mix=mixPlan(feeds);check(()=>close(mix.totalCost,277.3));check(()=>close(mix.pricePerKg,2.773));
+const plan=mixProjection(100,mix.pricePerKg,150,30,1.5);
+check(()=>close(plan.dailyKg,225));check(()=>close(plan.periodKg,6750));check(()=>close(plan.dailyHeadCost,4.1595));check(()=>close(plan.lotDailyCost,623.925));check(()=>close(plan.periodCost,18717.75));
+const cov=stockRequirements(parts,stocks,plan.multiplier);check(()=>close(cov.items[0].requiredKg,4050));check(()=>close(cov.items[0].missingKg,3550));check(()=>close(cov.items[2].missingKg,312.5));check(()=>assert.equal(stockRequirements([{stockId:'m',kg:250},{stockId:'m',kg:300}],stocks,1).items[0].missingKg,50));check(()=>assert.equal(stockRequirements([{stockId:'',kg:25}],stocks,2).unlinkedKg,50));check(()=>assert.equal(stockRequirements([{stockId:'b',kg:10}],stocks,1).items[0].missingKg,null));check(()=>assert.equal(stockRequirements(parts,stocks,0),null));check(()=>assert.equal(stockRequirements([{stockId:'m',kg:-1}],stocks,1),null));check(()=>assert.equal(mixProjection(100,null,150,30,1.5).periodCost,null));check(()=>assert.equal(mixProjection(100,2,0,30,1.5),null));check(()=>assert.equal(mixProjection(100,2,150,0,1.5),null));check(()=>assert.equal(mixProjection(100,2,150,30,0),null));check(()=>assert.equal(mixPlan([{...feeds[0],priceKg:null},...feeds.slice(1)]).totalCost,null));
+console.log('NUTRITION_STOCK_QA: PASS ('+count+' assertions)');
