@@ -1,4 +1,7 @@
- 'use server';
+'use server';
+import { packagingUnits, stockUnit, validPackagingFactor, packagingQuantity } from '@/lib/fiscal-stock-receipt';
+import { comparableQuantity } from '@/lib/fiscal-purchase-prices';
+ 
 
 import { revalidatePath } from 'next/cache';
 import { createHash } from 'node:crypto';
@@ -305,11 +308,32 @@ export async function transferDairyCalfToBeef(form:FormData){
   revalidatePath(`/animais/${calf}`);revalidatePath('/painel/reproducao');revalidatePath('/painel/leite');revalidatePath('/painel/rebanho');revalidatePath('/painel');
   redirect(`/animais/${calf}?salvo=transferencia`);
 }
+export async function saveFiscalPackagingRule(form:FormData){
+ if(process.env.FISCAL_DOCUMENTS_ENABLED!=='true')redirect('/painel/estoque?erro=embalagem');
+ const {db,id}=await context(),transaction=field(form,'transacao_id'),stock=field(form,'estoque_id'),factor=amount(form,'fator');
+ if(!uuid(transaction)||!uuid(stock)||!validPackagingFactor(factor)||field(form,'confirmacao')!=='sim')redirect('/painel/estoque?erro=embalagem-dados');
+ const {data:{user}}=await db.auth.getUser();
+ if(!user)redirect('/');
+ const owner=await db.from('fazendas').select('id').eq('id',id).eq('proprietario_id',user.id).maybeSingle();
+ if(owner.error||!owner.data)redirect('/painel/estoque?erro=embalagem');
+ const [item,insumo]=await Promise.all([db.from('itens_nota_fiscal').select('descricao,quantidade,unidade,valor_centavos').eq('fazenda_id',id).eq('transacao_id',transaction).maybeSingle(),db.from('estoque').select('id,nome,unidade,quantidade_atual,custo_medio').eq('fazenda_id',id).eq('id',stock).eq('ativo',true).maybeSingle()]);
+ if(item.error||insumo.error||!item.data||!insumo.data)redirect('/painel/estoque?erro=embalagem-dados');
+ const description=stockUnit(item.data.descricao),unit=stockUnit(item.data.unidade||''),target=stockUnit(insumo.data.unidade);
+ if(!description||description.length>180||!packagingUnits.some(u=>u===unit)||!comparableQuantity(target,1)||packagingQuantity({id:transaction,description:item.data.descricao,value:Number(item.data.valor_centavos)/100,date:'',supplier:'',quantity:item.data.quantidade===null?null:Number(item.data.quantidade),unit,digital:true},{id:stock,name:insumo.data.nome,unit:target,quantity:Number(insumo.data.quantidade_atual),average:null},{id:'review',stockId:stock,description,packageUnit:unit,stockUnit:target,factor})===null)redirect('/painel/estoque?erro=embalagem-dados');
+ const {error}=await db.from('conversoes_embalagem_fiscal').insert({fazenda_id:id,estoque_id:stock,descricao_fiscal:description,unidade_embalagem:unit,unidade_estoque:target,fator:factor});
+ if(error)redirect('/painel/estoque?erro='+(error.code==='23505'?'embalagem-duplicada':'embalagem'));
+ revalidatePath('/painel/estoque');
+ redirect('/painel/estoque?salvo=embalagem');
+}
+
 export async function receiveStockPurchase(form:FormData){
  const {db,id}=await context(),transaction=field(form,'transacao_id'),stock=field(form,'estoque_id'),qty=amount(form,'quantidade'),day=field(form,'data_recebimento');
  if(!uuid(transaction)||!uuid(stock)||!Number.isFinite(qty)||qty<=0||!validDate(day)||field(form,'confirmacao')!=='sim')redirect('/painel/estoque?erro=recebimento-dados');
  if(field(form,'documento_digital')==='sim'&&process.env.FISCAL_DOCUMENTS_ENABLED!=='true')redirect('/painel/estoque?erro=recebimento');
- const {error}=await db.rpc('receber_compra_estoque',{p_fazenda:id,p_transacao:transaction,p_estoque:stock,p_quantidade:qty,p_data:day});
+ const conversion=field(form,'conversao_id');
+ if(conversion&&(!uuid(conversion)||field(form,'documento_digital')!=='sim'||process.env.FISCAL_DOCUMENTS_ENABLED!=='true'))redirect('/painel/estoque?erro=recebimento-dados');
+ const args={p_fazenda:id,p_transacao:transaction,p_estoque:stock,p_quantidade:qty,p_data:day};
+ const {error}=conversion?await db.rpc('receber_compra_estoque_embalagem',{...args,p_conversao:conversion}):await db.rpc('receber_compra_estoque',args);
  if(error){const reason=error.message.includes('já recebida')?'recebimento-duplicado':error.message.includes('saldo anterior')?'recebimento-custo':error.code==='22023'||error.message.includes('data')?'recebimento-dados':'recebimento';redirect('/painel/estoque?erro='+reason);}
  revalidatePath('/painel/notas/historico');revalidatePath('/painel/financeiro');
  done('estoque')
