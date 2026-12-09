@@ -20,7 +20,7 @@
     "test:conciliacao": "node scripts/settlement-report-test.mjs",
     "test:planejamento-rural": "node scripts/farm-planning-test.mjs",
     "test:destino-custos": "node scripts/sale-cost-classification-test.mjs",
-    "test:nutricao": "node scripts/nutrition-plan-test.mjs && node scripts/nutrition-stock-test.mjs && node scripts/feed-recipe-test.mjs && node scripts/feed-manufacturing-test.mjs && node scripts/feed-overhead-test.mjs",
+    "test:nutricao": "node scripts/nutrition-plan-test.mjs && node scripts/nutrition-stock-test.mjs && node scripts/feed-recipe-test.mjs && node scripts/feed-manufacturing-test.mjs && node scripts/feed-overhead-test.mjs && node scripts/feeding-dashboard-test.mjs",
     "test:suplementacao": "node scripts/supplement-plan-test.mjs",
     "test:desempenho-nutricional": "node scripts/supplement-performance-test.mjs",
     "test:safras-silagem": "node scripts/silage-harvest-test.mjs",

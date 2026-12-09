@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import ts from 'typescript';
+const modules={};
+for(const [name,path] of [['./supplement-plan','../src/lib/supplement-plan.ts'],['dashboard','../src/lib/feeding-dashboard.ts']]){
+ const js=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,m={exports:{}};
+ new Function('exports','require','module',js)(m.exports,n=>{if(!modules[n])throw Error('Unexpected import '+n);return modules[n]},m);modules[name]=m.exports;
+}
+const {feedingDashboard:f}=modules.dashboard;
+const today='2026-12-09',farm='A',lots=[{id:'l1',fazenda_id:farm,nome:'Recria',ativo:true,sistema:'corte'},{id:'l2',fazenda_id:farm,nome:'Leite',ativo:true,sistema:'leite'},{id:'l3',fazenda_id:farm,nome:'Inativo',ativo:false},{id:'x',fazenda_id:'B',nome:'Externo',ativo:true}];
+const plan=(id,lot,heads,weight,dose,unit='pct',stock='s')=>({id,fazenda_id:farm,lote_id:lot,suplemento_id:'produto',inicio:'2026-12-01',dias:30,cabecas:heads,peso_referencia:weight,produto_snapshot:{nome:'Concentrado',estoque_id:stock,dose,unidade_dose:unit}});
+const plans=[plan('p1','l1',150,300,.5),plan('p2','l2',20,500,5,'kg')];
+const use=(id,p,l,kg,heads,cost,date=today)=>({id,fazenda_id:farm,plano_id:p,lote_id:l,estoque_id:'s',data_consumo:date,quantidade_kg:kg,cabecas:heads,custo_total:cost});
+const rows=[use('c1','p1','l1',225,150,648.79),use('c2','p2','l2',100,20,288.35),use('c3','p1','l1',200,150,580,'2026-12-08')];
+const stocks=[{id:'s',fazenda_id:farm,nome:'Concentrado',ativo:true,unidade:'kg',quantidade_atual:765,custo_medio:2.8835}];
+let count=0;const check=fn=>{fn();count++},close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8),calc=(p=plans,r=rows,e=stocks)=>f(farm,today,lots,p,r,e);
+const r=calc(),l=r.byLot.find(x=>x.id==='l1'),inv=r.inventory[0];
+check(()=>assert.equal(r.today.kg,325));check(()=>close(r.today.cost,937.14));check(()=>assert.equal(r.month.kg,525));check(()=>close(r.month.cost,1517.14));check(()=>assert.equal(r.byLot.length,2));check(()=>assert.equal(l.comparisons[0].planned,225));check(()=>assert.equal(l.comparisons[0].actualPerHead,1.5));check(()=>assert.equal(l.comparisons[0].delta,0));check(()=>assert.equal(inv.rate,325));check(()=>close(inv.days,765/325));check(()=>assert.equal(inv.shortage7,1510));check(()=>close(inv.projection30,325*30*2.8835));check(()=>assert.equal(inv.lots,2));
+check(()=>assert.equal(calc(plans,[]).today.cost,null));check(()=>assert.equal(calc(plans,[]).missingRecords,2));check(()=>assert.equal(calc(plans,[rows[0]]).byLot.find(x=>x.id==='l2').comparisons[0].actual,null));check(()=>assert.equal(calc(plans,[{...rows[0],custo_total:null}]).today.cost,null));check(()=>assert.equal(calc(plans,[{...rows[0],custo_total:null}]).today.missingCost,1));check(()=>assert.equal(calc(plans,[...rows,rows[0]]),null));check(()=>assert.equal(calc(plans,[{...rows[0],quantidade_kg:-1}]),null));
+const overlap=calc([...plans,{...plans[0],id:'p3'}]);check(()=>assert.equal(overlap.inventory[0].rate,null));check(()=>assert.equal(overlap.byLot.find(x=>x.id==='l1').comparisons[0].overlap,true));check(()=>assert.equal(calc(plans,rows,[]).inventory[0].days,null));check(()=>assert.equal(calc(plans,rows,[{...stocks[0],unidade:'saco'}]).inventory[0].balance,null));check(()=>assert.equal(calc(plans,rows,[{...stocks[0],quantidade_atual:0}]).inventory[0].shortage7,2275));check(()=>assert.equal(calc([...plans,plan('p4','l1',150,300,.1,'pct','')]).unlinkedPlans,1));check(()=>assert.equal(calc([...plans,{...plans[0],id:'p9',fazenda_id:'B'}]).inventory[0].rate,325));check(()=>assert.equal(calc(plans,[...rows,{...rows[0],id:'external',fazenda_id:'B'}]).today.kg,325));check(()=>assert.equal(calc([...plans,{...plans[0],id:'past',inicio:'2026-10-01'}]).inventory[0].rate,325));check(()=>assert.equal(calc(plans,[use('c4','old','l3',10,2,20)]).byLot.find(x=>x.id==='l3').unplanned.length,1));check(()=>assert.equal(f(farm,'2026-02-30',lots,plans,rows,stocks),null));check(()=>assert.equal(calc(plans,rows,[{...stocks[0],custo_medio:null}]).inventory[0].projection30,null));check(()=>assert.equal(calc(plans,[...rows,use('old','p1','l1',999,150,999,'2026-11-30')]).month.kg,525));
+console.log('FEEDING_DASHBOARD_QA: PASS ('+count+' assertions)');
