@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import {useState,useActionState} from 'react';
 import {confirmProduction,type ProductionState} from '@/app/painel/nutricao/fabricacao/actions';
 import {manufacturingEstimate,productionInput} from '@/lib/feed-manufacturing';
@@ -25,7 +26,7 @@ export function FeedManufacturingForm({id,version,weight,items,stocks,destinatio
  <label><input type="checkbox" checked={confirmed} disabled={frozen} onChange={e=>setConfirmed(e.target.checked)}/> Conferi a receita, os pesos efetivamente utilizados e produzidos, e o estoque de destino.</label><input type="hidden" name="confirmacao" value={confirmed?'sim':''}/>
  <p className="section-note">Ao confirmar, o banco recalcula o custo médio atual e registra todas as baixas e a entrada de ração em uma única transação. O custo exibido é estimado, sem energia, mão de obra ou depreciação. Não gera outra despesa.</p>
  {state.message&&<p role={state.status==='success'?'status':'alert'}>{state.message}</p>}
- {state.status==='success'?<a className="text-link" href="/painel/nutricao/fabricacao">Consultar histórico / iniciar outra produção</a>:<button type="submit" disabled={pending||(!valid&&state.status!=='unknown')}>{pending?'Confirmando…':state.status==='unknown'?'Repetir a mesma operação':'Confirmar fabricação e movimentar estoque'}</button>}
- {state.status==='unknown'&&<a className="text-link" href="/painel/nutricao/fabricacao">Consultar histórico antes de iniciar outra produção</a>}
+ {state.status==='success'?<Link className="text-link" href="/painel/nutricao/fabricacao">Consultar histórico / iniciar outra produção</Link>:<button type="submit" disabled={pending||(!valid&&state.status!=='unknown')}>{pending?'Confirmando…':state.status==='unknown'?'Repetir a mesma operação':'Confirmar fabricação e movimentar estoque'}</button>}
+ {state.status==='unknown'&&<Link className="text-link" href="/painel/nutricao/fabricacao">Consultar histórico antes de iniciar outra produção</Link>}
  </form>
 }

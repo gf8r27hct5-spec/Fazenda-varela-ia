@@ -6,7 +6,6 @@ import {nutritionStock} from '@/lib/nutrition-stock';
 import {recipeUuid} from '@/lib/feed-recipe';
 import {FeedManufacturingForm} from '@/components/feed-manufacturing-form';
 export const dynamic='force-dynamic';
-const base='/painel/nutricao/fabricacao';
 export default async function Manufacturing({searchParams}:{searchParams:Promise<{versao?:string}>}){
  const {db,farm,user}=await farmContext(),q=await searchParams;
  const shell=(child:React.ReactNode)=><AppShell farm={farm} active="Mais"><Link className="back-link" href="/painel/nutricao/receitas">← Receitas de ração</Link><Heading eyebrow="Nutrição · Fazenda Varela IA" title="Fabricação de ração"/>{child}</AppShell>;
