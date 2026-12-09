@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const src=await readFile(new URL('../src/lib/feed-manufacturing.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {productionInput:f,manufacturingEstimate:e}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const id='f0000000-0000-4000-8000-000000000301',version='f0000000-0000-4000-8000-000000000302',destination='f0000000-0000-4000-8000-000000000303',today='2026-12-09',fields={id,version,destination,planned:'1000',produced:'990',day:today,notes:'Perda medida',confirmed:'sim'};
+const items=[{estoque_id:'m',quantidade_kg:60},{estoque_id:'s',quantidade_kg:35},{estoque_id:'n',quantidade_kg:5}],stocks=[{id:'m',name:'Milho',balanceKg:1200,priceKg:1.9},{id:'s',name:'Soja',balanceKg:700,priceKg:3.58},{id:'n',name:'Núcleo',balanceKg:100,priceKg:10}];
+let count=0;const check=fn=>{fn();count++},close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
+check(()=>assert.equal(f(fields,today).produced,990));check(()=>assert.equal(f({...fields,produced:'1000',notes:''},today).planned,1000));
+for(const change of [{id:'bad'},{version:'bad'},{destination:'bad'},{planned:'0'},{produced:'0'},{produced:'1001'},{planned:'100001'},{planned:'1.0001'},{produced:'NaN'},{planned:'1e3'},{notes:''},{day:'2026-12-08'},{confirmed:''},{notes:'x'.repeat(501)}])check(()=>assert.equal(f({...fields,...change},today),null));
+const r=e(items,100,stocks,1000,990,destination);check(()=>assert.equal(r.valid,true));check(()=>close(r.total,2893));check(()=>close(r.costKg,2893/990));check(()=>close(r.loss,10));check(()=>close(r.lossPct,1));check(()=>assert.equal(r.lines[0].required,600));check(()=>assert.equal(r.lines[1].required,350));check(()=>assert.equal(r.lines[2].required,50));
+check(()=>assert.equal(e(items,100,stocks,1000.001,990,destination).valid,false));check(()=>assert.equal(e(items,100,stocks,1000,1001,destination),null));check(()=>assert.equal(e(items,101,stocks,1000,990,destination),null));check(()=>assert.equal(e(items,100,stocks,1000,990,'m').valid,false));check(()=>assert.equal(e(items,100,stocks.slice(0,2),1000,990,destination).total,null));check(()=>assert.equal(e(items,100,stocks.map(s=>({...s,balanceKg:1})),1000,990,destination).valid,false));check(()=>assert.equal(e(items,100,stocks.map(s=>({...s,priceKg:null})),1000,990,destination).valid,false));check(()=>assert.equal(e([...items,items[0]],160,stocks,1000,990,destination),null));check(()=>assert.equal(e(items,100,stocks,0,0,destination),null));
+console.log('FEED_MANUFACTURING_QA: PASS ('+count+' assertions)');
