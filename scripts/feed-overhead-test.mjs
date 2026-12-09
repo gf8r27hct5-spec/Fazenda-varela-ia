@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const src=await readFile(new URL('../src/lib/feed-overhead.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {overheadInput:f,overheadEstimate:e,expenseOptions:o}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const id='f0000000-0000-4000-8000-000000000301',batch='f0000000-0000-4000-8000-000000000302',en='f0000000-0000-4000-8000-000000000351',labor='f0000000-0000-4000-8000-000000000352',today='2026-12-09',fields={id,batch,price:'3.50',reference:'Cotação comparável',day:today,confirmed:'sim'};
+const energy={categoria:'energia',origem:'financeiro',transacao_id:en,valor:'120',descricao:'Rateio energia'},work={categoria:'mao_obra',origem:'financeiro',transacao_id:labor,valor:'80',descricao:'Rateio trabalho'},dep={categoria:'depreciacao',origem:'estimativa',transacao_id:'',valor:'50',descricao:'Depreciação calculada'},lines=[energy,work,dep];
+let count=0;const check=fn=>{fn();count++},close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
+const r=f(fields,lines,today);check(()=>assert.equal(r.items.length,3));check(()=>assert.equal(r.items[2].transacao_id,null));check(()=>assert.equal(f({...fields,price:'',reference:'',day:''},[],today).price,null));
+for(const change of [{id:'bad'},{batch:'bad'},{confirmed:''},{price:'0'},{price:'1e2'},{price:'1.12345'},{reference:''},{day:'2026-12-10'},{day:'2026-02-30'},{price:''}])check(()=>assert.equal(f({...fields,...change},lines,today),null));
+for(const changed of [{valor:'0'},{valor:'-1'},{valor:'1.001'},{origem:'bad'},{categoria:'constructor'},{descricao:'abc'},{transacao_id:''},{categoria:'depreciacao'}])check(()=>assert.equal(f(fields,[{...energy,...changed}],today),null));
+check(()=>assert.equal(f(fields,[energy,energy],today),null));check(()=>assert.equal(f(fields,[dep,dep],today),null));check(()=>assert.equal(f(fields,[{...dep,transacao_id:en}],today),null));
+const est=e(2893,990,r.items,3.5);check(()=>assert.equal(est.financial,200));check(()=>assert.equal(est.estimates,50));check(()=>assert.equal(est.total,3143));check(()=>close(est.perKg,3143/990));check(()=>assert.equal(est.saving,322));check(()=>assert.equal(e(2893,990,r.items,null).saving,null));check(()=>assert.equal(e(2893,0,r.items,3.5),null));
+const rows=[{id:en,descricao:'Energia',data_competencia:today,valor:200},{id:labor,descricao:'Mão de obra',data_competencia:today,valor:100}];check(()=>assert.equal(o(rows,[{transacao_id:en,valor:120}],[])[0].remaining,80));check(()=>assert.equal(o(rows,[{transacao_id:en,valor:200}],[]).length,1));check(()=>assert.equal(o(rows,[],[en]).length,1));check(()=>assert.equal(o([rows[0],rows[0]],[],[]).length,0));check(()=>assert.equal(o(rows,[{transacao_id:en,valor:-1}],[]).length,1));
+console.log('FEED_OVERHEAD_QA: PASS ('+count+' assertions)');
