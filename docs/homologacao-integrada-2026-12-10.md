@@ -3,3 +3,6 @@ Ensaio SQL realizado: 45 tabelas, 31 preenchidas, 165 registros, 106 FKs, 3 faze
 
 ## Atualização: restauração 46 tabelas
 Ensaio transacional aprovado em 10/12/2026, usando exatamente qa-restauracao-45-tabelas adaptado para 46, após protótipo e QA de estorno de consumo. Resultado: 46 tabelas, 32 preenchidas, 174 registros, 108 chaves estrangeiras, JSON e contagens iguais por fazenda, vínculo inválido bloqueado, histórico e estornos preservados. Roteiro registrado em qa-restauracao-46-tabelas.sql. Restauração relacional, não recuperação integral da infraestrutura. Todos os protótipos foram revertidos.
+
+## Concorrência e cobertura de relatórios
+A auditoria estática detectou a consulta de consumos na tela de silos, corrigida para usar a mesma view de registros válidos. Adicionada suíte de quatro pares de operações concorrentes em PostgreSQL 16 descartável no GitHub Actions, com sessões distintas e observação de bloqueio real, usando protótipos SQL exatos de receita/fabricação/custeio/estorno e esquema mínimo sintético. Não utiliza credenciais reais e não comprova concorrência de todos os RPCs, especialmente recebimento fiscal e consumo. Resultado CI ainda pendente. Não aprovar implantação com base somente na suíte isolada.

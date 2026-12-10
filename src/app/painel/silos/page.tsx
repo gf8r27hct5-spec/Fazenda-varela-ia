@@ -1,3 +1,4 @@
+import {validConsumptionTable} from '@/lib/valid-consumptions';
 import {performance} from '@/lib/supplement-performance';
 import {periodFeedingCost} from '@/lib/silo-capacity';
 import {PeriodFeedingCost} from '@/components/period-feeding-cost';
@@ -29,7 +30,7 @@ export default async function Silos({searchParams}:{searchParams:Promise<{erro?:
  const costs=await db.from('custos_silagem').select('safra_id,valor_atribuido').eq('fazenda_id',farm.id).limit(1000);
  const valueSilo=(rows:Row[])=>{const unitFor=(m:Row)=>{const h=harvests.find(h=>h.id===m.colheita_id),items=h?costs.data?.filter(c=>c.safra_id===h.safra_id):null;return h&&items?.length&&harvests.length<500?harvestUnitCost(harvests.filter(x=>x.safra_id===h.safra_id).map(x=>({kg:Number(x.quantidade_kg)})),items.map(c=>Number(c.valor_atribuido))):null;};const chronological=[...rows].sort((a,b)=>str(a.data_movimento).localeCompare(str(b.data_movimento))||str(a.criado_em).localeCompare(str(b.criado_em))||str(a.id).localeCompare(str(b.id)));const ambiguous=chronological.some((m,i)=>i>0&&m.data_movimento===chronological[i-1].data_movimento&&m.criado_em===chronological[i-1].criado_em);const current=costs.error||(costs.data?.length??0)>=1000||ambiguous?null:movingForageValue(chronological.map(m=>({tipo:str(m.tipo),kg:Number(m.quantidade_kg),unitCost:unitFor(m)})));const lotCosts=current?forageLotCosts(chronological.map(m=>({tipo:str(m.tipo),kg:Number(m.quantidade_kg),unitCost:unitFor(m),lot:str(m.lote_id),day:str(m.data_movimento)}))):null;return {current,lotCosts};};
  const consolidated=!failed&&supply!==null?consolidateForageCosts(supply,silos.map(s=>valueSilo(moves.filter(m=>m.silo_id===s.id)).lotCosts)):null;
- const supplements=await db.from('consumos_suplementacao').select('lote_id,data_consumo,custo_total,cabecas').eq('fazenda_id',farm.id).order('data_consumo',{ascending:false}).limit(1000);
+ const supplements=await db.from(validConsumptionTable()).select('lote_id,data_consumo,custo_total,cabecas').eq('fazenda_id',farm.id).order('data_consumo',{ascending:false}).limit(1000);
  const selectedLot=lots.find(l=>l.id===q.lote),start=q.inicio??'',end=q.fim??'';
  const dietRows=consolidated&&!supplements.error&&(supplements.data?.length??0)<1000?consolidated.map(c=>{const h=counts.data?.find(x=>x.lote_id===c.lot&&x.data_trato===c.day),items=(supplements.data??[]).filter(s=>s.lote_id===c.lot&&s.data_consumo===c.day),heads=h?Number(h.cabecas):null,d=dailyDietCost(c.cost,items.map(s=>({cost:s.custo_total==null?null:Number(s.custo_total),heads:Number(s.cabecas)})),heads);return {lot:c.lot,day:c.day,cost:d.consistent?d.total:null,heads};}):[];
  const period=selectedLot&&end<=today?periodFeedingCost(dietRows,str(selectedLot.id),start,end):null;

@@ -6,5 +6,5 @@ const walk=p=>readdirSync(p,{withFileTypes:true}).flatMap(e=>e.isDirectory()?wal
 const violations=[];
 for(const p of walk('src').filter(p=>/\.(ts|tsx)$/.test(p))){const text=readFileSync(p,'utf8');if(/['"]consumos_suplementacao['"]/.test(text)&&!allowed.has(p))violations.push(p);}
 assert.deepEqual(violations,[],'Leitores não adaptados à exclusão de estornos');
-for(const p of ['src/app/painel/custo-animal/page.tsx','src/app/painel/desempenho-nutricional/page.tsx','src/app/painel/nutricao/diario/page.tsx','src/app/painel/nutricao/comparar/page.tsx'])assert.ok(readFileSync(p,'utf8').includes('validConsumptionTable()'),p);
+for(const p of ['src/app/painel/custo-animal/page.tsx','src/app/painel/desempenho-nutricional/page.tsx','src/app/painel/nutricao/diario/page.tsx','src/app/painel/nutricao/comparar/page.tsx','src/app/painel/silos/page.tsx'])assert.ok(readFileSync(p,'utf8').includes('validConsumptionTable()'),p);
 console.log('CONSUMPTION_READ_AUDIT: PASS');
