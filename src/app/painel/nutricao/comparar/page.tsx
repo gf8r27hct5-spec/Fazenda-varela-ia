@@ -1,3 +1,4 @@
+import {validConsumptionTable} from '@/lib/valid-consumptions';
 import Link from 'next/link';
 import {AppShell,Heading,Card,Stat} from '@/components/app-shell';
 import {farmContext,money,number,date} from '@/lib/farm';
@@ -20,7 +21,7 @@ export default async function Compare({searchParams}:{searchParams:Promise<{a?:s
    let query=db.from(table).select(columns).eq('fazenda_id',farm.id);
    if(lotIds)query=query.in('lote_id',lotIds);
    if(start&&end&&table==='pesagens')query=query.in('data_pesagem',[start,end]).not('animal_id','is',null);
-   if(start&&end&&table==='consumos_suplementacao')query=query.gte('data_consumo',start).lt('data_consumo',end);
+   if(start&&end&&table===validConsumptionTable())query=query.gte('data_consumo',start).lt('data_consumo',end);
    const r=await query.order('id').range(offset,offset+499);
    if(r.error)throw Error('Consulta indisponível');
    out.push(...((r.data||[]) as unknown as Row[]));
@@ -40,7 +41,7 @@ export default async function Compare({searchParams}:{searchParams:Promise<{a?:s
   if(!a||!b||!uuid(str(a.id))||!uuid(str(b.id))||a.lote_id===b.lote_id||!planCovers(a,start,end)||!planCovers(b,start,end)||end>today||price!==null&&(!/^\d{1,6}(?:\.\d{1,4})?$/.test(priceText)||!Number.isFinite(price)||price<=0||price>100000))problem='Selecione dois lotes de corte distintos, planos vigentes no mesmo intervalo e preço válido (opcional).';
   else try{
    const ids=[str(a.lote_id),str(b.lote_id)];
-   const [w,c]=await Promise.all([load('pesagens','id,fazenda_id,lote_id,animal_id,data_pesagem,peso_kg',ids,start,end),load('consumos_suplementacao','id,fazenda_id,lote_id,plano_id,estoque_id,data_consumo,quantidade_kg,cabecas,custo_total',ids,start,end)]);
+   const [w,c]=await Promise.all([load('pesagens','id,fazenda_id,lote_id,animal_id,data_pesagem,peso_kg',ids,start,end),load(validConsumptionTable(),'id,fazenda_id,lote_id,plano_id,estoque_id,data_consumo,quantidade_kg,cabecas,custo_total',ids,start,end)]);
    r=feedingEconomics(farm.id,start,end,[a,b],w,c,q.coorte==='sim',price);
    if(!r)problem='Dados incompatíveis com a comparação.';
    try{

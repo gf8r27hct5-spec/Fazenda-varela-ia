@@ -1,3 +1,4 @@
+import {validConsumptionTable} from '@/lib/valid-consumptions';
 import Link from 'next/link';
 import {AppShell,Heading,Card,Stat} from '@/components/app-shell';
 import {farmContext,money,number,date} from '@/lib/farm';
@@ -15,7 +16,7 @@ export default async function DailyFeeding(){
   for(let offset=0;offset<20000;offset+=500){
    let q=db.from(table).select(columns).eq('fazenda_id',farm.id);
    if(table==='planos_suplementacao')q=q.lte('inicio',today);
-   if(table==='consumos_suplementacao')q=q.gte('data_consumo',month).lte('data_consumo',today);
+   if(table===validConsumptionTable())q=q.gte('data_consumo',month).lte('data_consumo',today);
    const result=await q.order('id').range(offset,offset+499);
    if(result.error)throw Error('Consulta indisponível');
    rows.push(...((result.data||[]) as unknown as Record<string,unknown>[]));
@@ -25,7 +26,7 @@ export default async function DailyFeeding(){
  }
  let data:ReturnType<typeof feedingDashboard>;
  try{
-  const [lots,plans,actual,stock]=await Promise.all([load('lotes','id,fazenda_id,nome,sistema,ativo'),load('planos_suplementacao','id,fazenda_id,lote_id,suplemento_id,inicio,dias,cabecas,peso_referencia,produto_snapshot'),load('consumos_suplementacao','id,fazenda_id,plano_id,lote_id,estoque_id,data_consumo,quantidade_kg,cabecas,custo_total'),load('estoque','id,fazenda_id,nome,unidade,quantidade_atual,custo_medio,ativo')]);
+  const [lots,plans,actual,stock]=await Promise.all([load('lotes','id,fazenda_id,nome,sistema,ativo'),load('planos_suplementacao','id,fazenda_id,lote_id,suplemento_id,inicio,dias,cabecas,peso_referencia,produto_snapshot'),load(validConsumptionTable(),'id,fazenda_id,plano_id,lote_id,estoque_id,data_consumo,quantidade_kg,cabecas,custo_total'),load('estoque','id,fazenda_id,nome,unidade,quantidade_atual,custo_medio,ativo')]);
   data=feedingDashboard(farm.id,today,lots,plans,actual,stock);
  }catch{data=null}
  if(!data)return shell(<Card><p role="alert">Não foi possível conferir os dados completos. Nenhum total parcial foi apresentado.</p></Card>);
