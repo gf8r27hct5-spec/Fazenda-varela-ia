@@ -33,7 +33,7 @@ try{
     await page.getByRole('link',{name:'Esqueci minha senha'}).click();await visible(page.getByRole('heading',{name:'Recupere seu acesso.'}));await layout(page);
    });
    await check(size.name+' rotas privadas sem sessão',async()=>{
-    for(const path of ['/painel','/painel/financeiro','/painel/custo-animal'])await protectedPage(page,path);
+    for(const path of ['/painel','/painel/financeiro','/painel/custo-animal','/painel/notas','/painel/notas/historico','/painel/nutricao/diario','/painel/nutricao/comparar','/painel/nutricao/receitas','/painel/nutricao/fabricacao','/painel/nutricao/fabricacao/custeio'])await protectedPage(page,path);
     const res=await context.request.get(base+'/api/backup/exportar',{maxRedirects:0});assert.equal(res.status(),401);
    });
    if(authenticated){
@@ -73,6 +73,15 @@ try{
      for(const path of ['/painel/financeiro','/painel/rebanho','/painel/estoque','/painel/consumo-suplementos','/painel/silos','/painel/leite']){
       await open(page,path);await visible(page.locator('.app-header'));await visible(page.locator('h1'));await layout(page);
      }
+    });
+    await check(size.name+' nutrição, fiscal e rotas desativadas com segurança',async()=>{
+     for(const path of ['/painel/notas','/painel/notas/historico','/painel/nutricao','/painel/nutricao/diario','/painel/nutricao/comparar','/painel/desempenho-nutricional','/painel/suplementos','/painel/nutricao/receitas','/painel/nutricao/fabricacao','/painel/nutricao/fabricacao/custeio']){
+      await open(page,path);await visible(page.locator('.app-header'));await visible(page.locator('h1'));await layout(page);
+     }
+     // The real production schema is intentionally unchanged. Gate tests must not activate prototypes.
+     await open(page,'/painel/nutricao/receitas');await visible(page.getByText('Receitas permanentes ainda indisponíveis',{exact:true}));assert.equal(await page.getByRole('button',{name:'Salvar versão da receita'}).count(),0);
+     await open(page,'/painel/nutricao/fabricacao');await visible(page.getByText('Fabricação ainda indisponível',{exact:true}));assert.equal(await page.getByRole('button',{name:'Confirmar fabricação e movimentar estoque'}).count(),0);
+     await open(page,'/painel/nutricao/fabricacao/custeio');await visible(page.getByText('Custeio ainda indisponível.',{exact:true}));assert.equal(await page.getByRole('button',{name:'Confirmar custeio gerencial'}).count(),0);
     });
     await check(size.name+' integridade do backup sem armazenar conteúdo',async()=>{
      const res=await context.request.get(base+'/api/backup/exportar',{maxRedirects:0});
