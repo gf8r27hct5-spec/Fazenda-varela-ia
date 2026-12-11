@@ -10,8 +10,9 @@ const writes=process.argv.includes('--write-fixture');
 assert.ok(!writes||authenticated,'Write suite requires authenticated QA.');
 const sizes=[{name:'celular',width:390,height:844},{name:'tablet',width:768,height:1024},{name:'desktop',width:1440,height:900}];
 const browser=await chromium.launch({headless:true});
-let current='inicialização',passed=0;
-async function check(name,fn){current=name;await fn();passed++;console.log('PASS '+name);}
+let current='inicialização',detail='início',passed=0;
+const stage=s=>{detail=s;};
+async function check(name,fn){current=name;detail='início';await fn();passed++;console.log('PASS '+name);}
 async function visible(locator){await locator.first().waitFor({state:'visible',timeout:20000});}
 async function open(page,path){const response=await page.goto(base+path,{waitUntil:'domcontentloaded',timeout:30000});assert.ok(response&&response.status()<400);assert.equal(new URL(page.url()).origin,base);}
 async function layout(page){await page.evaluate(()=>document.fonts.ready);const dimensions=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth}));assert.ok(dimensions.scroll<=dimensions.width+2);}
@@ -70,9 +71,10 @@ try{
      await layout(page);
     });
     await check(size.name+' simulador de compra sem gravação',async()=>{
-     await page.getByRole('link',{name:'Simular compra de gado',exact:true}).click();
-     await visible(page.getByRole('heading',{name:'Simular compra de gado',exact:true}));
-     const fill=(label,value)=>page.getByLabel(label,{exact:true}).fill(value);
+     stage('link de acesso');
+     const access=page.getByRole('link',{name:'Simular compra de gado',exact:true});await visible(access);assert.equal(await access.getAttribute('href'),'/painel/simular-compra');await access.click();
+     stage('título da calculadora');await visible(page.getByRole('heading',{name:'Simular compra de gado',exact:true}));
+     const fill=async(label,value)=>{stage('preenchimento: '+label);const field=page.getByLabel(label,{exact:true});await visible(field);await field.fill(value);assert.equal(await field.inputValue(),value);};
      await fill('Quantidade de cabeças','40');
      await fill('Peso de compra por cabeça (kg)','340');
      await fill('Preço por kg vivo (R$)','10');
@@ -84,9 +86,9 @@ try{
      await fill('Total de cabeças para diluir os custos fixos','200');
      await fill('Preço esperado da arroba (R$)','345');
      await fill('Rendimento de carcaça (%)','51');
-     await visible(page.getByRole('heading',{name:/52\.181,33 de resultado do lote/}));
-     await visible(page.getByText('Preço máximo de aquisição',{exact:false}).or(page.getByText('Compra máxima para retorno desejado',{exact:true})));
-     await page.getByLabel('Conferi todos os custos e os campos com valor zero.').check();
+     stage('resultado matemático esperado');await visible(page.getByRole('heading',{name:/52\.181,33 de resultado do lote/}));
+     stage('preço máximo de compra');await visible(page.getByText('Preço máximo de aquisição',{exact:false}).or(page.getByText('Compra máxima para retorno desejado',{exact:true})));
+     stage('confirmação das premissas');await page.getByLabel('Conferi todos os custos e os campos com valor zero.',{exact:true}).check();
      assert.equal(await page.getByText('Estimativa preliminar:',{exact:false}).count(),0);
      await layout(page);
      const originalTheme=await page.evaluate(()=>document.documentElement.getAttribute('data-theme'));
@@ -94,7 +96,7 @@ try{
       await page.emulateMedia({colorScheme:theme==='system-dark'?'dark':'light'});
       await page.evaluate(t=>{if(t==='system-dark')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',t)},theme);
       for(const label of ['Preço por kg vivo (R$)','Forma de compra']){
-       const field=page.getByLabel(label,{exact:true});await field.focus();
+       stage('contraste: '+theme+' / '+label);const field=page.getByLabel(label,{exact:true});await visible(field);await field.focus();
        const contrast=await field.evaluate(el=>{
         const style=getComputedStyle(el),parse=v=>v.match(/[\d.]+/g).slice(0,3).map(Number);
         const lum=v=>parse(v).map(n=>{const x=n/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((s,n,i)=>s+n*[.2126,.7152,.0722][i],0);
@@ -118,7 +120,7 @@ try{
      await open(page,'/painel/inteligencia-pecuaria');await visible(page.getByRole('heading',{name:'Inteligência Pecuária',exact:true}));await visible(page.getByRole('heading',{name:'Plantel de corte · dados registrados'}));await layout(page);
      const horizon=page.getByLabel('Horizonte máximo (dias, até 365)',{exact:true});
      if(await horizon.count()){await horizon.fill('200');await page.getByLabel('Peso usado na simulação (kg)',{exact:true}).fill('350');await page.getByLabel('Preço da arroba hoje (R$)',{exact:true}).fill('345');
-      const current=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Manejo atual'})}).first();await current.getByLabel('GMD inicial (kg/dia)',{exact:true}).fill('1');await current.getByLabel('Custo evitável inicial (R$/cabeça/dia)',{exact:true}).fill('6');await visible(page.getByText('Melhor dia dentro do horizonte',{exact:true}));await visible(page.getByText('200 dias',{exact:true}));await layout(page);}
+      const current=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Manejo atual'})}).first();await current.getByLabel('GMD inicial (kg/dia)',{exact:true}).fill('1');await current.getByLabel('Custo evitável inicial (R$/cabeça/dia)',{exact:true}).fill('6');await visible(page.getByText('Melhor dia dentro do horizonte',{exact:true}));stage('horizonte da projeção');await visible(page.getByText('200 dias',{exact:true}));await layout(page);}
     });
     await check(size.name+' assistente: consulta direta e modos de voz',async()=>{
      await open(page,'/painel/assistente');await visible(page.getByRole('heading',{name:'Assistente da Fazenda',exact:true}));
@@ -135,7 +137,7 @@ try{
      await mode.getByRole('button',{name:'Voz',exact:true}).click();
      const speech=page.waitForRequest(r=>r.url().endsWith('/api/assistant/speech'));
      await query.fill('Quantos animais tenho?');await page.getByRole('button',{name:'Perguntar',exact:false}).click();await speech;
-     await visible(page.getByText('Ver resposta escrita',{exact:true}));
+     stage('áudio decodificado no navegador');await visible(page.getByRole('button',{name:'Parar áudio',exact:true}).or(page.getByRole('button',{name:'Repetir áudio',exact:true})));stage('transcrição da resposta');await visible(page.getByText('Ver resposta escrita',{exact:true}));
      await page.getByText('Ver resposta escrita',{exact:true}).click();
      await visible(page.getByText(/Você tem \d+ animais ativos cadastrados\./));
      await mode.getByRole('button',{name:'Texto + voz',exact:true}).click();
@@ -172,8 +174,8 @@ try{
   }finally{await context.close();}
  }
  console.log('HOMOLOGACAO_BROWSER: PASS ('+passed+' verificações; '+(writes?'autenticado com gravacao QA':authenticated?'autenticado somente leitura':'sem sessão')+')');
-}catch{
+}catch(e){
  // Never dump Playwright errors, URLs, credentials, HTML, storage state or private farm data.
- console.error('HOMOLOGACAO_BROWSER: FAIL em '+current+'; '+passed+' verificações aprovadas.');
+ console.error('HOMOLOGACAO_BROWSER: FAIL em '+current+'; '+passed+' verificações aprovadas; etapa: '+detail+'; tipo: '+(e?.name==='TimeoutError'?'TimeoutError':e?.name==='AssertionError'?'AssertionError':'Erro')+'.');
  process.exitCode=1;
 }finally{await browser.close();}
