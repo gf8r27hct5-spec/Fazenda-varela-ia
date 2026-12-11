@@ -36,7 +36,7 @@ export function pastureTargets(x:{fase:'formacao'|'manutencao';nivel:'baixo'|'me
 // while packaging quantity is rounded up for purchasing. No automatic write to finance.
 export function productBudget(x:{ha:number;kgHa:number;priceKg:number|null;bagKg:number|null;firstPct:number}){
  if(!ok(x.ha,0.001,100000)||!ok(x.kgHa,0,10000000)||x.priceKg!==null&&!ok(x.priceKg,0,1000000)||x.bagKg!==null&&!ok(x.bagKg,0.001,100000)||!ok(x.firstPct,0,100))return null;
- const kg=x.ha*x.kgHa,first=kg*x.firstPct/100,bags=x.bagKg===null?null:Math.ceil(kg/x.bagKg-1e-10),buyKg=bags===null||x.bagKg===null?null:bags*x.bagKg;
+ const kg=x.ha*x.kgHa,first=kg*x.firstPct/100,bags=x.bagKg===null?null:Math.max(0,Math.ceil(kg/x.bagKg-1e-10)),buyKg=bags===null||x.bagKg===null?null:bags*x.bagKg;
  return {kgHa:x.kgHa,totalKg:kg,firstKg:first,secondKg:kg-first,bags,buyKg,leftoverKg:buyKg===null?null:Math.max(0,buyKg-kg),costHa:x.priceKg===null?null:x.kgHa*x.priceKg,cost:x.priceKg===null?null:kg*x.priceKg,purchaseCost:x.priceKg===null||buyKg===null?null:buyKg*x.priceKg};
 }
 export function nutrientProduct(x:{ha:number;nutriente:'N'|'P2O5'|'K2O';metaKgHa:number;creditoKgHa:number;teorPct:number;priceKg:number|null;bagKg:number|null;firstPct:number}){
@@ -44,3 +44,20 @@ export function nutrientProduct(x:{ha:number;nutriente:'N'|'P2O5'|'K2O';metaKgHa
  const falta=Math.max(0,x.metaKgHa-x.creditoKgHa),budget=productBudget({ha:x.ha,kgHa:falta*100/x.teorPct,priceKg:x.priceKg,bagKg:x.bagKg,firstPct:x.firstPct});
  return budget?{nutriente:x.nutriente,metaKgHa:x.metaKgHa,creditoKgHa:x.creditoKgHa,faltaKgHa:falta,excessoKgHa:Math.max(0,x.creditoKgHa-x.metaKgHa),teorPct:x.teorPct,...budget,limite:'Conversão de meta definida de nutriente em massa do produto; não é dose recomendada. P e K expressos como P₂O₅ e K₂O. Confira o rótulo e outras garantias do produto.'}:null;
 }
+
+// Embrapa Pará 2020, Interpretação dos resultados, p.63, tables 1 and 2.
+// Published bands use integer concentrations. Fractional gaps are not silently rounded.
+export function soilClass(value:number,limits:[number,number,number]){
+ if(!ok(value,0,100000))return null;
+ if(value<=limits[0])return 'baixa' as const;
+ if(value>=limits[0]+1&&value<=limits[1])return 'media' as const;
+ if(value>=limits[1]+1&&value<=limits[2])return 'alta' as const;
+ if(value>limits[2])return 'muito alta' as const;
+ return null;
+}
+export function classifyMehlich(x:{p:number;k:number;argila:number;pMethod:string;kMethod:string}){
+ const mehlich=(v:string)=>typeof v==='string'&&/^mehlich\s*[-–]?\s*1$/i.test(v.trim());
+ if(!ok(x.argila,0,100)||!mehlich(x.pMethod)||!mehlich(x.kMethod))return null;
+ return {P:soilClass(x.p,x.argila<15?[10,18,25]:x.argila<=35?[8,15,20]:[5,10,15]),K:soilClass(x.k,[40,60,90])};
+}
+export const pastureCrops=[{id:'mombaca',name:'Mombaça',levels:['medio','alto']},{id:'marandu',name:'Braquiária Marandu',levels:['baixo','medio','alto']},{id:'piata',name:'Braquiária Piatã',levels:['medio','alto']},{id:'xaraes',name:'Braquiária Xaraés',levels:['medio','alto']},{id:'decumbens',name:'Braquiária decumbens',levels:['baixo','medio']},{id:'humidicola',name:'Braquiária humidicola',levels:['baixo']}] as const;

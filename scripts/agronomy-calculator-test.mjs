@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import ts from 'typescript';
 const js=ts.transpileModule(readFileSync(new URL('../src/lib/agronomy-calculator.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {lime,soilStock,fertilizer,pastureTargets,nutrientProduct,productBudget}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const {lime,soilStock,fertilizer,pastureTargets,nutrientProduct,productBudget,classifyMehlich}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
 assert.equal(lime({ha:13,ctc:4,vAtual:20,vAlvo:50,prnt:80}).tHa,1.5);
 assert.equal(lime({ha:13,ctc:4,vAtual:20,vAlvo:50,prnt:80}).totalT,19.5);
 assert.equal(lime({ha:13,ctc:4,vAtual:60,vAlvo:50,prnt:80}).tHa,0);
@@ -22,3 +22,5 @@ assert.equal(productBudget({ha:1,kgHa:0,priceKg:null,bagKg:50,firstPct:60}).bags
 assert.equal(productBudget({ha:1,kgHa:10,priceKg:-2,bagKg:50,firstPct:60}),null);
 assert.equal(productBudget({ha:1,kgHa:10,priceKg:2,bagKg:0,firstPct:60}),null);
 console.log('FERTILIZER_BUDGET_QA: PASS (N/P/K, credits, bags, split, missing prices and invalid input)');
+
+assert.deepEqual(classifyMehlich({p:5,k:40,argila:40,pMethod:'Mehlich-1',kMethod:'Mehlich 1'}),{P:'baixa',K:'baixa'});assert.deepEqual(classifyMehlich({p:12,k:61,argila:10,pMethod:'Mehlich 1',kMethod:'Mehlich 1'}),{P:'media',K:'alta'});assert.equal(classifyMehlich({p:12,k:61,argila:10,pMethod:'Resina',kMethod:'Mehlich 1'}),null);assert.equal(classifyMehlich({p:10.5,k:40.5,argila:10,pMethod:'Mehlich 1',kMethod:'Mehlich 1'}).P,null);console.log('SOIL_CLASS_QA: PASS');

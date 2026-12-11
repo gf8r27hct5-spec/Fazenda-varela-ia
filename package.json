@@ -33,7 +33,7 @@
     "test:assistant-quick": "node scripts/assistant-quick-test.mjs",
     "test:origem": "node scripts/same-browser-origin-test.mjs",
     "test:consultor": "node scripts/farm-agent-test.mjs",
-    "test:agronomia": "node scripts/agronomy-calculator-test.mjs"
+    "test:agronomia": "node scripts/agronomy-calculator-test.mjs && node scripts/soil-extraction-test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.6.1",
