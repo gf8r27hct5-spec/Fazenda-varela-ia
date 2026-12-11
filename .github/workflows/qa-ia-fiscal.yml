@@ -40,3 +40,10 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_ASSISTANT_MODEL: ${{ vars.OPENAI_ASSISTANT_MODEL }}
         run: node scripts/assistant-live-smoke.mjs
+      - name: Validar laudo fictício em imagem e PDF sem gravação
+        if: always()
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_SOIL_MODEL: ${{ vars.OPENAI_SOIL_MODEL }}
+          OPENAI_RECEIPT_MODEL: ${{ vars.OPENAI_RECEIPT_MODEL }}
+        run: node scripts/soil-live-smoke.mjs
