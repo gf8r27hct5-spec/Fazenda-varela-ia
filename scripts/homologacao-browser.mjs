@@ -123,28 +123,30 @@ try{
       const current=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Manejo atual'})}).first();await current.getByLabel('GMD inicial (kg/dia)',{exact:true}).fill('1');await current.getByLabel('Custo evitável inicial (R$/cabeça/dia)',{exact:true}).fill('6');await visible(page.getByText('Melhor dia dentro do horizonte',{exact:true}));stage('horizonte da projeção');await visible(page.getByText('200 dias',{exact:true}));await layout(page);}
     });
     await check(size.name+' assistente: consulta direta e modos de voz',async()=>{
-     await open(page,'/painel/assistente');await visible(page.getByRole('heading',{name:'Assistente da Fazenda',exact:true}));
+     stage('abrir assistente');await open(page,'/painel/assistente');await visible(page.getByRole('heading',{name:'Assistente da Fazenda',exact:true}));
+     stage('hidratação da interface');await visible(page.locator('.assistant-layout[aria-busy="false"]'));
      const mode=page.getByRole('group',{name:'Modo de resposta'});await visible(mode);
-     await mode.getByRole('button',{name:'Texto',exact:true}).click();
+     stage('selecionar modo texto');await mode.getByRole('button',{name:'Texto',exact:true}).click();
+     await visible(mode.getByRole('button',{name:'Texto',exact:true,pressed:true}));
      assert.equal(await mode.getByRole('button',{name:'Texto',exact:true}).getAttribute('aria-pressed'),'true');
      const query=page.getByLabel('Pergunta sobre a fazenda',{exact:true});
      const direct=page.waitForResponse(r=>r.url().endsWith('/api/assistant/ask')&&r.request().method()==='POST');
-     await query.fill('Quantos animais de corte tenho?');await page.getByRole('button',{name:'Perguntar',exact:false}).click();
-     const reply=await direct;assert.equal(reply.status(),200);assert.match(reply.headers()['server-timing']||'',/^direct;dur=/);
-     await visible(page.getByText(/Você tem \d+ animais ativos cadastrados no gado de corte/));
+     stage('enviar consulta direta de corte');await query.fill('Quantos animais de corte tenho?');await page.getByRole('button',{name:'Perguntar',exact:true}).click();
+     const reply=await direct;stage('resposta HTTP consulta direta: '+reply.status());assert.equal(reply.status(),200);stage('marcador de rota direta');assert.match(reply.headers()['server-timing']||'',/^direct;dur=/);
+     stage('resposta de corte exibida');await visible(page.getByText(/Você tem \d+ animais ativos cadastrados no gado de corte/));
      const pcm=Buffer.alloc(44+16000*2*2);pcm.write('RIFF',0);pcm.writeUInt32LE(pcm.length-8,4);pcm.write('WAVEfmt ',8);pcm.writeUInt32LE(16,16);pcm.writeUInt16LE(1,20);pcm.writeUInt16LE(1,22);pcm.writeUInt32LE(16000,24);pcm.writeUInt32LE(32000,28);pcm.writeUInt16LE(2,32);pcm.writeUInt16LE(16,34);pcm.write('data',36);pcm.writeUInt32LE(pcm.length-44,40);
      await page.route('**/api/assistant/speech',route=>route.fulfill({status:200,contentType:'audio/wav',body:pcm}));
-     await mode.getByRole('button',{name:'Voz',exact:true}).click();
+     stage('selecionar modo voz');await mode.getByRole('button',{name:'Voz',exact:true}).click();await visible(mode.getByRole('button',{name:'Voz',exact:true,pressed:true}));
      const speech=page.waitForRequest(r=>r.url().endsWith('/api/assistant/speech'));
-     await query.fill('Quantos animais tenho?');await page.getByRole('button',{name:'Perguntar',exact:false}).click();await speech;
+     stage('consulta em voz e chamada de áudio');await query.fill('Quantos animais tenho?');await page.getByRole('button',{name:'Perguntar',exact:true}).click();await speech;
      stage('áudio decodificado no navegador');await visible(page.getByRole('button',{name:'Parar áudio',exact:true}).or(page.getByRole('button',{name:'Repetir áudio',exact:true})));stage('transcrição da resposta');await visible(page.getByText('Ver resposta escrita',{exact:true}));
      await page.getByText('Ver resposta escrita',{exact:true}).click();
      await visible(page.getByText(/Você tem \d+ animais ativos cadastrados\./));
-     await mode.getByRole('button',{name:'Texto + voz',exact:true}).click();
+     stage('selecionar texto e voz');await mode.getByRole('button',{name:'Texto + voz',exact:true}).click();await visible(mode.getByRole('button',{name:'Texto + voz',exact:true,pressed:true}));
      assert.equal(await mode.getByRole('button',{name:'Texto + voz',exact:true}).getAttribute('aria-pressed'),'true');
-     await mode.getByRole('button',{name:'Automático',exact:true}).click();await layout(page);
-     await page.unroute('**/api/assistant/speech');await page.reload({waitUntil:'domcontentloaded'});
-     await visible(mode.getByRole('button',{name:'Automático',exact:true}));assert.equal(await mode.getByRole('button',{name:'Automático',exact:true}).getAttribute('aria-pressed'),'true');
+     stage('persistência do modo texto e voz');await page.unroute('**/api/assistant/speech');await page.reload({waitUntil:'domcontentloaded'});
+     await visible(page.locator('.assistant-layout[aria-busy="false"]'));await visible(mode.getByRole('button',{name:'Texto + voz',exact:true,pressed:true}));
+     stage('modo automático');await mode.getByRole('button',{name:'Automático',exact:true}).click();await visible(mode.getByRole('button',{name:'Automático',exact:true,pressed:true}));await layout(page);
     });
     await check(size.name+' módulos principais',async()=>{
      for(const path of ['/painel/financeiro','/painel/rebanho','/painel/estoque','/painel/consumo-suplementos','/painel/silos','/painel/leite']){
