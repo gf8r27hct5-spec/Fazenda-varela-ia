@@ -162,3 +162,23 @@ call(f"with u as (update public.estoque set nome='Invadido' where id='{other}' r
 assert_eq(run(f"select nome from public.estoque where id='{other}'"),'Externo')
 assert_eq(consumption_snapshot(),before)
 print('STOCK_METADATA_QA: PASS (metadata allowed, three protected columns denied, external row unchanged)')
+
+# Count correction is auditable and does not invent another financial transaction.
+load('prototipo-ajuste-inventario-estoque-nao-aplicar.sql')
+def adjust(n,expected,counted,cost=2.85,stockid=feed,farmid=farm):
+    return f"public.ajustar_inventario_estoque('{farmid}','{uid(n)}','{stockid}',{expected},{cost},{counted},'Conferência física de estoque QA')"
+race(adjust(310,80,75),adjust(310,80,75))
+assert_eq(run("select count(*) from public.ajustes_inventario_estoque"),'1')
+race(adjust(311,75,82),adjust(312,75,85),'Saldo ou custo mudou')
+assert_eq(run("select count(*) from public.ajustes_inventario_estoque"),'2')
+assert_eq(consumption_snapshot(),dict(saldo=82,custo=2.85,consumos=3,movimentos=6,custo_consumo=232,despesas=6,receita_vinculada=3))
+assert_eq(run("select sum(valor_total) from public.movimentacoes_estoque where motivo='Ajuste de inventário físico'"),'34.20')
+for expr,error in [(adjust(313,82,82),'Nenhuma diferença'),(adjust(314,82,-1),'Contagem ou justificativa'),(adjust(315,82,81,9),'Saldo ou custo mudou'),(adjust(316,0,1,1,other,other),'Fazenda indisponível'),(adjust(310,80,74),'Identificador de ajuste')]:
+    try:
+        call(expr)
+    except RuntimeError as exc:
+        assert error in str(exc),str(exc)
+    else:
+        raise AssertionError('invalid adjustment accepted')
+assert_eq(run("select count(*) from public.ajustes_inventario_estoque"),'2')
+print('STOCK_ADJUSTMENT_QA: PASS (two real concurrency pairs, five invalid requests blocked, two audit records, no new expense)')
