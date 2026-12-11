@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { conversationalAnswer, type Turn } from '@/lib/farm-conversation';
+import {quickAnswer} from '@/lib/assistant-quick';
+import {brazilToday} from '@/lib/corte';
 export const runtime='nodejs';
 export const maxDuration=60;
 export async function POST(request:NextRequest){
@@ -13,7 +15,10 @@ export async function POST(request:NextRequest){
   const history:Turn[]=Array.isArray(body.history)?body.history.slice(-8).filter((t:unknown):t is Turn=>!!t&&typeof t==='object'&&['user','assistant'].includes((t as Turn).role)&&typeof (t as Turn).text==='string'&&(t as Turn).text.length<=700):[];
   const {data:farm,error}=await db.from('fazendas').select('id').eq('proprietario_id',user.id).order('criado_em').limit(1).maybeSingle();
   if(error||!farm)return NextResponse.json({error:'Fazenda indisponível para esta conta.'},{status:403});
-  const result=await conversationalAnswer(db,farm.id,question.trim(),history);
-  return NextResponse.json(result,{headers:{'Cache-Control':'no-store'}});
+  const start=performance.now();
+  const direct=await quickAnswer(db,farm.id,question.trim(),brazilToday());
+  if(!direct&&!process.env.OPENAI_API_KEY)return NextResponse.json({error:'A IA de conversa não está configurada no servidor. As consultas diretas de rebanho continuam disponíveis.'},{status:503});
+  const result=direct??await conversationalAnswer(db,farm.id,question.trim(),history);
+  return NextResponse.json(result,{headers:{'Cache-Control':'no-store','Server-Timing':(direct?'direct':'model')+';dur='+Math.round(performance.now()-start)}});
  }catch(e){console.error('Assistente: consulta falhou',e instanceof Error?e.message:'erro');return NextResponse.json({error:'Não foi possível consultar os dados agora. Tente novamente.'},{status:500});}
 }
