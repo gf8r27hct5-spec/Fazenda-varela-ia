@@ -29,9 +29,9 @@ try{
  assert.match(reply.answer,/293/,'The real model must report the known synthetic weight');record('conversation',before);
  const {farmAgent}=load(resolve('src/lib/farm-agent.ts'));
  const conversationalStart=performance.now();
- const initial=await farmAgent(db,farm,'Quero avaliar se fazer a minha própria ração vale a pena. O que devo comparar?',[]);
- assert.ok(initial.answer.length>40&&!/não consegui concluir/i.test(initial.answer),'Natural advice should not fail');
  const trace=e=>console.log('FARM_AGENT_TRACE '+JSON.stringify(e));
+ const initial=await farmAgent(db,farm,'Quero avaliar se fazer a minha própria ração vale a pena. O que devo comparar?',[],undefined,fetch,trace);
+ assert.ok(initial.answer.length>40&&!/não consegui concluir/i.test(initial.answer),'Natural advice should not fail');
  const follow=await farmAgent(db,farm,'Meio por cento do peso vivo.',[{role:'user',text:'São 40 animais de 400 kg, concentrado de R$ 2/kg por 30 dias. Quero saber consumo diário do lote e custo no período.'},{role:'assistant',text:'Qual percentual do peso vivo pretende fornecer?'}],undefined,fetch,trace);
  assert.match(follow.answer,/\b80\b/);assert.match(follow.answer,/4[.\s]?800/);record('consultor_contextual',conversationalStart);
  const pasture=await farmAgent(db,farm,'Qual piquete está mais tempo sem animal?',[],undefined,fetch,trace);
