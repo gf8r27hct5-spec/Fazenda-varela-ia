@@ -26,8 +26,8 @@ const invalid={erro:'Parâmetros inválidos ou incompletos. Peça somente os dad
 // Only override an unambiguous percentage-only follow-up; never infer one from a complex question.
 export function explicitWeightPercent(question:string):number|null{
  const q=question.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/[.!?]+$/,'').trim();
- if(/^(?:meio|zero virgula cinco) por cento(?: (?:do peso vivo|do peso|de pv))?$/.test(q))return 0.5;
- const m=q.match(/^(\d+(?:[,.]\d+)?)\s*(?:%|por cento)(?: (?:do peso vivo|do peso|de pv))?$/);
+ if(/^(?:meio|zero virgula cinco) por cento(?: (?:do peso vivo|do peso|de pv|do pv))?$/.test(q))return 0.5;
+ const m=q.match(/^(\d+(?:[,.]\d+)?)\s*(?:%|por cento)(?: (?:do peso vivo|do peso|de pv|do pv))?$/);
  if(!m)return null;const n=Number(m[1].replace(',','.'));return valid(n,0.001,5)?n:null;
 }
 async function pastureRows(db:Db,farmId:string,table:'piquetes'|'ocupacoes_piquetes'|'lotes',columns:string){

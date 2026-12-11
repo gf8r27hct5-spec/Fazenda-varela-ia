@@ -41,6 +41,10 @@ console.log('FARM_AGENT_FALLBACK_QA: PASS (verified calculator output retained, 
 
 assert.equal(explicitWeightPercent('Meio por cento do peso vivo.'),0.5);
 assert.equal(explicitWeightPercent('0,5% do PV'),0.5);
+assert.equal(explicitWeightPercent('0.5% de PV'),0.5);
+assert.equal(explicitWeightPercent('0,5 % do peso vivo'),0.5);
+assert.equal(explicitWeightPercent('meio por cento do PV'),0.5);
+assert.equal(explicitWeightPercent('0,5% de juros ao mês'),null);
 assert.equal(explicitWeightPercent('1% e depois 0,5%'),null);
 const mistaken=await farmAgent(db,farm,'Meio por cento do peso vivo.',[],today,mock([call('simular_concentrado',{...args,percentual_pv:0.005}),respond('São 80 kg por dia e R$ 4.800,00 no período.','simulacao')]));
 assert.match(mistaken.answer,/4\.800,00/);
