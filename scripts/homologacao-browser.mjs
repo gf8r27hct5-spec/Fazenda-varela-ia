@@ -33,7 +33,7 @@ try{
     await page.getByRole('link',{name:'Esqueci minha senha'}).click();await visible(page.getByRole('heading',{name:'Recupere seu acesso.'}));await layout(page);
    });
    await check(size.name+' rotas privadas sem sessão',async()=>{
-    for(const path of ['/painel','/painel/financeiro','/painel/custo-animal','/painel/simular-compra','/painel/inteligencia-pecuaria','/painel/notas','/painel/notas/historico','/painel/nutricao/diario','/painel/nutricao/comparar','/painel/nutricao/receitas','/painel/nutricao/fabricacao','/painel/nutricao/fabricacao/custeio'])await protectedPage(page,path);
+    for(const path of ['/painel','/painel/financeiro','/painel/custo-animal','/painel/simular-compra','/painel/inteligencia-pecuaria','/painel/assistente','/painel/notas','/painel/notas/historico','/painel/nutricao/diario','/painel/nutricao/comparar','/painel/nutricao/receitas','/painel/nutricao/fabricacao','/painel/nutricao/fabricacao/custeio'])await protectedPage(page,path);
     const res=await context.request.get(base+'/api/backup/exportar',{maxRedirects:0});assert.equal(res.status(),401);
    });
    if(authenticated){
@@ -119,6 +119,30 @@ try{
      const horizon=page.getByLabel('Horizonte máximo (dias, até 365)',{exact:true});
      if(await horizon.count()){await horizon.fill('200');await page.getByLabel('Peso usado na simulação (kg)',{exact:true}).fill('350');await page.getByLabel('Preço da arroba hoje (R$)',{exact:true}).fill('345');
       const current=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Manejo atual'})}).first();await current.getByLabel('GMD inicial (kg/dia)',{exact:true}).fill('1');await current.getByLabel('Custo evitável inicial (R$/cabeça/dia)',{exact:true}).fill('6');await visible(page.getByText('Melhor dia dentro do horizonte',{exact:true}));await visible(page.getByText('200 dias',{exact:true}));await layout(page);}
+    });
+    await check(size.name+' assistente: consulta direta e modos de voz',async()=>{
+     await open(page,'/painel/assistente');await visible(page.getByRole('heading',{name:'Assistente da Fazenda',exact:true}));
+     const mode=page.getByRole('group',{name:'Modo de resposta'});await visible(mode);
+     await mode.getByRole('button',{name:'Texto',exact:true}).click();
+     assert.equal(await mode.getByRole('button',{name:'Texto',exact:true}).getAttribute('aria-pressed'),'true');
+     const query=page.getByLabel('Pergunta sobre a fazenda',{exact:true});
+     const direct=page.waitForResponse(r=>r.url().endsWith('/api/assistant/ask')&&r.request().method()==='POST');
+     await query.fill('Quantos animais de corte tenho?');await page.getByRole('button',{name:'Perguntar',exact:false}).click();
+     const reply=await direct;assert.equal(reply.status(),200);assert.match(reply.headers()['server-timing']||'',/^direct;dur=/);
+     await visible(page.getByText(/Você tem \d+ animais ativos cadastrados no gado de corte/));
+     const pcm=Buffer.alloc(44+16000*2*2);pcm.write('RIFF',0);pcm.writeUInt32LE(pcm.length-8,4);pcm.write('WAVEfmt ',8);pcm.writeUInt32LE(16,16);pcm.writeUInt16LE(1,20);pcm.writeUInt16LE(1,22);pcm.writeUInt32LE(16000,24);pcm.writeUInt32LE(32000,28);pcm.writeUInt16LE(2,32);pcm.writeUInt16LE(16,34);pcm.write('data',36);pcm.writeUInt32LE(pcm.length-44,40);
+     await page.route('**/api/assistant/speech',route=>route.fulfill({status:200,contentType:'audio/wav',body:pcm}));
+     await mode.getByRole('button',{name:'Voz',exact:true}).click();
+     const speech=page.waitForRequest(r=>r.url().endsWith('/api/assistant/speech'));
+     await query.fill('Quantos animais tenho?');await page.getByRole('button',{name:'Perguntar',exact:false}).click();await speech;
+     await visible(page.getByText('Ver resposta escrita',{exact:true}));
+     await page.getByText('Ver resposta escrita',{exact:true}).click();
+     await visible(page.getByText(/Você tem \d+ animais ativos cadastrados\./));
+     await mode.getByRole('button',{name:'Texto + voz',exact:true}).click();
+     assert.equal(await mode.getByRole('button',{name:'Texto + voz',exact:true}).getAttribute('aria-pressed'),'true');
+     await mode.getByRole('button',{name:'Automático',exact:true}).click();await layout(page);
+     await page.unroute('**/api/assistant/speech');await page.reload({waitUntil:'domcontentloaded'});
+     await visible(mode.getByRole('button',{name:'Automático',exact:true}));assert.equal(await mode.getByRole('button',{name:'Automático',exact:true}).getAttribute('aria-pressed'),'true');
     });
     await check(size.name+' módulos principais',async()=>{
      for(const path of ['/painel/financeiro','/painel/rebanho','/painel/estoque','/painel/consumo-suplementos','/painel/silos','/painel/leite']){
