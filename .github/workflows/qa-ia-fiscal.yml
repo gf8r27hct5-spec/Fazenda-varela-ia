@@ -1,7 +1,7 @@
 name: QA IA fiscal
 on:
   push:
-    branches: [qa/ia-leitura-fiscal, desenvolvimento-v2-financeiro]
+    branches: [qa/ia-leitura-fiscal, qa/nota-valores-final, desenvolvimento-v2-financeiro]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,6 +16,7 @@ jobs:
           persist-credentials: false
       - run: npm ci
       - run: node scripts/receipt-smoke-regression.mjs
+      - run: node scripts/receipt-printed-amounts-test.mjs
   modelo-real:
     name: Leitura de nota fictícia com modelo real
     needs: offline

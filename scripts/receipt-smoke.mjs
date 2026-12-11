@@ -19,7 +19,7 @@ for(const model of [process.env.OPENAI_RECEIPT_MODEL||'gpt-4.1-mini']){
   const output=b.output?.flatMap(x=>x.content||[]).find(x=>x.type==='output_text')?.text;
   if(!output){console.log('RECEIPT_SMOKE no_output',model);continue}
   const d=normalizeReceipt(JSON.parse(output)),pass=d.total===252&&d.status==='pendente'&&d.data==='2026-12-05'&&d.vencimento==='2027-01-04'&&d.itens?.length===1&&d.itens[0].valor===252&&d.itens[0].quantidade===2;
-  console.log('RECEIPT_SMOKE',JSON.stringify({model,pass,total:d.total,status:d.status,date:d.data,due:d.vencimento,items:d.itens?.length,net:d.itens?.[0]?.valor,quantity:d.itens?.[0]?.quantidade}));if(pass){approved=true;break;}
+  console.log('RECEIPT_SMOKE',JSON.stringify({model,pass,total:d.total,status:d.status,date:d.data,due:d.vencimento,items:d.itens?.length,net:d.itens?.[0]?.valor,quantity:d.itens?.[0]?.quantidade,subtotal:d.subtotal_impresso,discount:d.desconto_geral_impresso,gross:d.itens?.[0]?.total_bruto_impresso,unit:d.itens?.[0]?.preco_unitario_bruto_impresso}));if(pass){approved=true;break;}
  }catch(e){console.log('RECEIPT_SMOKE failure',model,safe(e?.name))}
 }
 
