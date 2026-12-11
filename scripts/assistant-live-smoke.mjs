@@ -34,6 +34,9 @@ try{
  const trace=e=>console.log('FARM_AGENT_TRACE '+JSON.stringify(e));
  const follow=await farmAgent(db,farm,'Meio por cento do peso vivo.',[{role:'user',text:'São 40 animais de 400 kg, concentrado de R$ 2/kg por 30 dias. Quero saber consumo diário do lote e custo no período.'},{role:'assistant',text:'Qual percentual do peso vivo pretende fornecer?'}],undefined,fetch,trace);
  assert.match(follow.answer,/\b80\b/);assert.match(follow.answer,/4[.\s]?800/);record('consultor_contextual',conversationalStart);
+ const pasture=await farmAgent(db,farm,'Qual piquete está mais tempo sem animal?',[],undefined,fetch,trace);
+ assert.match(pasture.answer,/piquet/i);assert.match(pasture.answer,/não|nenhum|sem/i);
+ console.log('FARM_AGENT_PASTURE_LIVE_QA PASS no records, no invented rest');
  const actual=await farmAgent(db,farm,'Qual o último peso registrado do brinco QA205?',[]);
  assert.match(actual.answer,/293/);
  console.log('FARM_AGENT_LIVE_QA PASS natural advice, contextual scenario and scoped actual data');

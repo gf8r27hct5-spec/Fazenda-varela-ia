@@ -4,7 +4,7 @@ import {resolve,dirname} from 'node:path';
 import ts from 'typescript';
 const mods=new Map();
 function load(path){if(mods.has(path))return mods.get(path).exports;const mod={exports:{}};mods.set(path,mod);const js=ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','module','exports',js)(name=>{if(name==='@/lib/farm-alerts')return {getFarmAlerts:async()=>({alerts:[]})};if(name==='@/lib/supabase/server')return {};return load(name.startsWith('@/')?resolve('src',name.slice(2)+'.ts'):resolve(dirname(path),name+'.ts'));},mod,mod.exports);return mod.exports;}
-const {farmAgent,runFarmTool,verifyNumbers,verifiedScenarioFallback}=load(resolve('src/lib/farm-agent.ts'));
+const {farmAgent,runFarmTool,verifyNumbers,verifiedScenarioFallback,explicitWeightPercent,pastureFacts}=load(resolve('src/lib/farm-agent.ts'));
 process.env.OPENAI_API_KEY='synthetic-test-not-a-real-key';
 const farm='qa',today='2026-12-11',access=[];
 const data={transacoes:[{tipo:'despesa',valor:512,status:'pendente',data_competencia:'2026-12-05'},{tipo:'despesa',valor:200,status:'pago',data_competencia:'2026-11-05'}],centros_custo:[],lotes:[],animais:[]};
@@ -38,3 +38,16 @@ assert.match(fallback.answer,/80 kg por dia/);assert.match(fallback.answer,/4\.8
 const s1=await runFarmTool(db,farm,'simular_concentrado',args,today),s2=await runFarmTool(db,farm,'simular_concentrado',{...args,animais:50},today);
 assert.equal(verifiedScenarioFallback([s1,s2]),null);assert.match(verifiedScenarioFallback([s1,s1]),/80 kg por dia/);
 console.log('FARM_AGENT_FALLBACK_QA: PASS (verified calculator output retained, no fabricated amount, ambiguous multiple scenarios rejected)');
+
+assert.equal(explicitWeightPercent('Meio por cento do peso vivo.'),0.5);
+assert.equal(explicitWeightPercent('0,5% do PV'),0.5);
+assert.equal(explicitWeightPercent('1% e depois 0,5%'),null);
+const mistaken=await farmAgent(db,farm,'Meio por cento do peso vivo.',[],today,mock([call('simular_concentrado',{...args,percentual_pv:0.005}),respond('São 80 kg por dia e R$ 4.800,00 no período.','simulacao')]));
+assert.match(mistaken.answer,/4\.800,00/);
+const emptyPastures=await pastureFacts(db,farm,today);assert.equal(emptyPastures.piquetes_ativos,0);assert.deepEqual(emptyPastures.maior_descanso_registrado,[]);
+data.piquetes=[{id:'p1',nome:'Piquete 1',ativo:true,area_ha:2,descanso_meta_dias:24,ocupacao_meta_dias:2},{id:'p2',nome:'Piquete 2',ativo:true,area_ha:2,descanso_meta_dias:24,ocupacao_meta_dias:2},{id:'p3',nome:'Piquete 3',ativo:true,area_ha:2,descanso_meta_dias:24,ocupacao_meta_dias:2},{id:'p4',nome:'Piquete 4',ativo:true,area_ha:2,descanso_meta_dias:24,ocupacao_meta_dias:2},{id:'inactive',nome:'Inativo',ativo:false}];
+data.ocupacoes_piquetes=[{id:'a',piquete_id:'p1',lote_id:'l',entrada:'2026-11-01',saida:'2026-11-03',cabecas:10},{id:'b',piquete_id:'p2',lote_id:'l',entrada:'2026-12-01',saida:'2026-12-03',cabecas:10},{id:'c',piquete_id:'p3',lote_id:'l',entrada:'2026-12-10',saida:null,cabecas:10}];
+const pasture=await pastureFacts(db,farm,today);assert.equal(pasture.piquetes_ativos,4);assert.equal(pasture.ocupados,1);assert.equal(pasture.sem_historico,1);assert.equal(pasture.maior_descanso_registrado[0].nome,'Piquete 1');assert.equal(pasture.maior_descanso_registrado[0].dias_descanso,38);
+const pastureReply=await farmAgent(db,farm,'Qual piquete está mais tempo sem animal?',[],today,mock([call('consultar_piquetes',{}),respond('Piquete 1, com 38 dias de descanso registrado. Piquete 4 não tem histórico.','registros')]));
+assert.match(pastureReply.answer,/38 dias/);
+console.log('FARM_AGENT_PERCENT_PASTURE_QA: PASS (spoken percent correction, empty data, occupied, unknown history, longest known rest, scoped queries)');
