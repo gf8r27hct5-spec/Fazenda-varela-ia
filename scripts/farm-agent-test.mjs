@@ -4,7 +4,7 @@ import {resolve,dirname} from 'node:path';
 import ts from 'typescript';
 const mods=new Map();
 function load(path){if(mods.has(path))return mods.get(path).exports;const mod={exports:{}};mods.set(path,mod);const js=ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','module','exports',js)(name=>{if(name==='@/lib/farm-alerts')return {getFarmAlerts:async()=>({alerts:[]})};if(name==='@/lib/supabase/server')return {};return load(name.startsWith('@/')?resolve('src',name.slice(2)+'.ts'):resolve(dirname(path),name+'.ts'));},mod,mod.exports);return mod.exports;}
-const {farmAgent,runFarmTool,verifyNumbers}=load(resolve('src/lib/farm-agent.ts'));
+const {farmAgent,runFarmTool,verifyNumbers,verifiedScenarioFallback}=load(resolve('src/lib/farm-agent.ts'));
 process.env.OPENAI_API_KEY='synthetic-test-not-a-real-key';
 const farm='qa',today='2026-12-11',access=[];
 const data={transacoes:[{tipo:'despesa',valor:512,status:'pendente',data_competencia:'2026-12-05'},{tipo:'despesa',valor:200,status:'pago',data_competencia:'2026-11-05'}],centros_custo:[],lotes:[],animais:[]};
@@ -31,3 +31,10 @@ assert.ok((await runFarmTool(db,farm,'consultar_registros',{dominios:['financeir
 assert.ok((await runFarmTool(db,farm,'calcular',{operacao:'dividir',a:1,b:0},today)).erro);
 assert.equal((await runFarmTool(db,farm,'calcular_mistura',{ingredientes:[{nome:'milho',kg:60,preco_kg:1.5},{nome:'soja',kg:40,preco_kg:4}]},today)).resultado.pricePerKg,2.5);
 console.log('FARM_AGENT_QA: PASS (general advice without DB, multi-turn context, real scoped facts, tools, numeric retry, validation and unauthorized tool rejection)');
+
+const traces=[];
+const fallback=await farmAgent(db,farm,'Meio por cento.',[{role:'user',text:'40 animais de 400 kg, R$ 2/kg, 30 dias.'},{role:'assistant',text:'Qual percentual?'}],today,mock([call('simular_concentrado',args),respond('O total seria R$ 999,00.','simulacao'),respond('O total seria R$ 999,00.','simulacao')]),e=>traces.push(e));
+assert.match(fallback.answer,/80 kg por dia/);assert.match(fallback.answer,/4\.800,00/);assert.ok(!fallback.answer.includes('999'));assert.ok(traces.some(e=>e.evento==='fallback'&&e.sucesso));
+const s1=await runFarmTool(db,farm,'simular_concentrado',args,today),s2=await runFarmTool(db,farm,'simular_concentrado',{...args,animais:50},today);
+assert.equal(verifiedScenarioFallback([s1,s2]),null);assert.match(verifiedScenarioFallback([s1,s1]),/80 kg por dia/);
+console.log('FARM_AGENT_FALLBACK_QA: PASS (verified calculator output retained, no fabricated amount, ambiguous multiple scenarios rejected)');
