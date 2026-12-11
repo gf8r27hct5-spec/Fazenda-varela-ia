@@ -36,6 +36,11 @@ try{
    await check(size.name+' rotas privadas sem sessão',async()=>{
     for(const path of ['/painel','/painel/financeiro','/painel/custo-animal','/painel/simular-compra','/painel/inteligencia-pecuaria','/painel/assistente','/painel/notas','/painel/notas/historico','/painel/nutricao/diario','/painel/nutricao/comparar','/painel/nutricao/receitas','/painel/nutricao/fabricacao','/painel/nutricao/fabricacao/custeio'])await protectedPage(page,path);
     const res=await context.request.get(base+'/api/backup/exportar',{maxRedirects:0});assert.equal(res.status(),401);
+    stage('proteção de origem das APIs de IA');
+    for(const path of ['/api/assistant/ask','/api/assistant/speech','/api/ai/transcribe','/api/ai/receipt']){
+     const denied=await context.request.post(base+path,{headers:{origin:'https://foreign.example','sec-fetch-site':'cross-site'},data:{question:'QA sem sessão'}});assert.equal(denied.status(),403);
+     const anonymous=await context.request.post(base+path,{headers:{origin:base,'sec-fetch-site':'same-origin'},data:{question:'QA sem sessão'}});assert.equal(anonymous.status(),401);
+    }
    });
    if(authenticated){
     await check(size.name+' login e isolamento da fazenda de teste',async()=>{
@@ -132,7 +137,7 @@ try{
      const query=page.getByLabel('Pergunta sobre a fazenda',{exact:true});
      const direct=page.waitForResponse(r=>r.url().endsWith('/api/assistant/ask')&&r.request().method()==='POST');
      stage('enviar consulta direta de corte');await query.fill('Quantos animais de corte tenho?');await page.getByRole('button',{name:'Perguntar',exact:true}).click();
-     const reply=await direct;stage('resposta HTTP consulta direta: '+reply.status());assert.equal(reply.status(),200);stage('marcador de rota direta');assert.match(reply.headers()['server-timing']||'',/^direct;dur=/);
+     const reply=await direct;const responseBody=await reply.json().catch(()=>({}));const reason=responseBody.error==='Origem inválida.'?'origem':responseBody.error==='Fazenda indisponível para esta conta.'?'conta':'outro';stage('resposta HTTP consulta direta: '+reply.status()+(reply.status()===403?' / '+reason:''));assert.equal(reply.status(),200);stage('marcador de rota direta');assert.match(reply.headers()['server-timing']||'',/^direct;dur=/);
      stage('resposta de corte exibida');await visible(page.getByText(/Você tem \d+ animais ativos cadastrados no gado de corte/));
      const pcm=Buffer.alloc(44+16000*2*2);pcm.write('RIFF',0);pcm.writeUInt32LE(pcm.length-8,4);pcm.write('WAVEfmt ',8);pcm.writeUInt32LE(16,16);pcm.writeUInt16LE(1,20);pcm.writeUInt16LE(1,22);pcm.writeUInt32LE(16000,24);pcm.writeUInt32LE(32000,28);pcm.writeUInt16LE(2,32);pcm.writeUInt16LE(16,34);pcm.write('data',36);pcm.writeUInt32LE(pcm.length-44,40);
      await page.route('**/api/assistant/speech',route=>route.fulfill({status:200,contentType:'audio/wav',body:pcm}));

@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import {sameBrowserOrigin} from '@/lib/same-browser-origin';
 import { createClient } from '@/lib/supabase/server';
 export const runtime='nodejs';
 const usage=new Map<string,{at:number,count:number}>();
 export async function POST(request:NextRequest){
  try{
-  if(request.headers.get('origin')!==request.nextUrl.origin)return NextResponse.json({error:'Origem inválida.'},{status:403});
+  if(!sameBrowserOrigin(request))return NextResponse.json({error:'Origem inválida.'},{status:403});
   if(Number(request.headers.get('content-length')||0)>4000)return NextResponse.json({error:'Resposta muito longa.'},{status:413});
   const db=await createClient(),{data:{user}}=await db.auth.getUser();
   if(!user)return NextResponse.json({error:'Entre na sua conta para ouvir a resposta.'},{status:401});

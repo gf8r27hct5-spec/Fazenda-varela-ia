@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import {sameBrowserOrigin} from '@/lib/same-browser-origin';
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { receiptPayload, normalizeReceipt } from '@/lib/receipt-vision';
@@ -19,7 +20,7 @@ type Center=keyof typeof centerNames;
 const use=new Map<string,{start:number;count:number}>();
 export async function POST(req:NextRequest){
  try{
-  if(req.headers.get('origin')!==req.nextUrl.origin)return json({error:'Origem inválida.'},403);
+  if(!sameBrowserOrigin(req))return json({error:'Origem inválida.'},403);
   if(Number(req.headers.get('content-length')||0)>4000000)return json({error:'Imagem ou solicitação muito grande.'},413);
   const db=await createClient(),{data:{user}}=await db.auth.getUser();
   if(!user)return json({error:'Entre novamente.'},401);

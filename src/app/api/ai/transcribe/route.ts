@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import {sameBrowserOrigin} from '@/lib/same-browser-origin';
 import { createClient } from '@/lib/supabase/server';
 export const runtime='nodejs';
 export async function POST(request:NextRequest){
  try{
-  if(request.headers.get('origin')!==request.nextUrl.origin)return NextResponse.json({error:'Origem inválida.'},{status:403});
+  if(!sameBrowserOrigin(request))return NextResponse.json({error:'Origem inválida.'},{status:403});
   const db=await createClient(),{data:{user}}=await db.auth.getUser();
   if(!user)return NextResponse.json({error:'Entre novamente para usar o microfone.'},{status:401});
   const {data:farm}=await db.from('fazendas').select('id').eq('proprietario_id',user.id).limit(1).maybeSingle();

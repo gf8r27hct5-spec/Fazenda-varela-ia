@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import {sameBrowserOrigin} from '@/lib/same-browser-origin';
 import { createClient } from '@/lib/supabase/server';
 import { conversationalAnswer, type Turn } from '@/lib/farm-conversation';
 import {quickAnswer} from '@/lib/assistant-quick';
@@ -7,7 +8,7 @@ export const runtime='nodejs';
 export const maxDuration=60;
 export async function POST(request:NextRequest){
  try{
-  if(request.headers.get('origin')!==request.nextUrl.origin)return NextResponse.json({error:'Origem inválida.'},{status:403});
+  if(!sameBrowserOrigin(request))return NextResponse.json({error:'Origem inválida.'},{status:403});
   const db=await createClient(),{data:{user}}=await db.auth.getUser();
   if(!user)return NextResponse.json({error:'Entre na sua conta para consultar a fazenda.'},{status:401});
   const body=await request.json(),question=body?.question;
