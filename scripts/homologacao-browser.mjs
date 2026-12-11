@@ -33,7 +33,7 @@ try{
     await page.getByRole('link',{name:'Esqueci minha senha'}).click();await visible(page.getByRole('heading',{name:'Recupere seu acesso.'}));await layout(page);
    });
    await check(size.name+' rotas privadas sem sessão',async()=>{
-    for(const path of ['/painel','/painel/financeiro','/painel/custo-animal','/painel/notas','/painel/notas/historico','/painel/nutricao/diario','/painel/nutricao/comparar','/painel/nutricao/receitas','/painel/nutricao/fabricacao','/painel/nutricao/fabricacao/custeio'])await protectedPage(page,path);
+    for(const path of ['/painel','/painel/financeiro','/painel/custo-animal','/painel/simular-compra','/painel/notas','/painel/notas/historico','/painel/nutricao/diario','/painel/nutricao/comparar','/painel/nutricao/receitas','/painel/nutricao/fabricacao','/painel/nutricao/fabricacao/custeio'])await protectedPage(page,path);
     const res=await context.request.get(base+'/api/backup/exportar',{maxRedirects:0});assert.equal(res.status(),401);
    });
    if(authenticated){
@@ -68,6 +68,32 @@ try{
      await visible(page.getByRole('heading',{name:'Custo médio por cabeça'}));
      assert.equal(await page.getByRole('alert').filter({hasText:'Período inválido'}).count(),0);
      await layout(page);
+    });
+    await check(size.name+' simulador de compra sem gravação',async()=>{
+     await page.getByRole('link',{name:'Simular compra de gado',exact:true}).click();
+     await visible(page.getByRole('heading',{name:'Simular compra de gado',exact:true}));
+     const fill=(label,value)=>page.getByLabel(label,{exact:true}).fill(value);
+     await fill('Quantidade de cabeças','40');
+     await fill('Peso de compra por cabeça (kg)','340');
+     await fill('Preço por kg vivo (R$)','10');
+     await fill('Duração do ciclo (dias)','100');
+     await fill('Ganho médio diário (kg/dia)','1');
+     await fill('Concentrado (% do peso vivo/dia)','0.5');
+     await fill('Concentrado (R$/kg)','2');
+     await fill('Equipe total (R$/mês)','4000');
+     await fill('Parcela da equipe destinada ao lote (%)','30');
+     await fill('Preço esperado da arroba (R$)','345');
+     await fill('Rendimento de carcaça (%)','51');
+     await visible(page.getByRole('heading',{name:/50\.848,00 de resultado do lote/}));
+     await visible(page.getByText('Preço máximo de aquisição',{exact:false}).or(page.getByText('Compra máxima para retorno desejado',{exact:true})));
+     await page.getByLabel('Conferi todos os custos e os campos com valor zero.').check();
+     assert.equal(await page.getByText('Estimativa preliminar:',{exact:false}).count(),0);
+     await layout(page);
+     await fill('Preço esperado da arroba (R$)','1');
+     await visible(page.getByText('Resultado negativo neste cenário.',{exact:false}));
+     await fill('Quantidade de cabeças','0');
+     await visible(page.getByText('Preencha os preços e todos os campos com valores válidos para obter a projeção.',{exact:true}));
+     assert.equal(await page.getByRole('heading',{name:'5. Resultado projetado'}).count(),0);
     });
     await check(size.name+' módulos principais',async()=>{
      for(const path of ['/painel/financeiro','/painel/rebanho','/painel/estoque','/painel/consumo-suplementos','/painel/silos','/painel/leite']){
