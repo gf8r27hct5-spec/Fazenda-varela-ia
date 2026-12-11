@@ -1,7 +1,7 @@
 name: QA concorrência de recebimento fiscal
 on:
   push:
-    branches: [qa/concorrencia-recebimento-fiscal, desenvolvimento-v2-financeiro]
+    branches: [qa/concorrencia-recebimento-fiscal, qa/ajuste-auditavel-estoque, desenvolvimento-v2-financeiro]
   workflow_dispatch:
 permissions:
   contents: read
