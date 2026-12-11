@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import ts from 'typescript';
+const js=ts.transpileModule(readFileSync(new URL('../src/lib/agronomy-calculator.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {lime,soilStock,fertilizer,pastureTargets}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+assert.equal(lime({ha:13,ctc:4,vAtual:20,vAlvo:50,prnt:80}).tHa,1.5);
+assert.equal(lime({ha:13,ctc:4,vAtual:20,vAlvo:50,prnt:80}).totalT,19.5);
+assert.equal(lime({ha:13,ctc:4,vAtual:60,vAlvo:50,prnt:80}).tHa,0);
+assert.equal(lime({ha:13,ctc:4,vAtual:20,vAlvo:50,prnt:0}),null);
+assert.equal(soilStock({ha:13,atual:5,alvo:10,unidade:'mg/dm3',profundidadeCm:20}).kKgHa,10);
+assert.ok(Math.abs(soilStock({ha:13,atual:5,alvo:10,unidade:'mg/dm3',profundidadeCm:20}).k2oKgHa-12.05)<1e-9);
+assert.equal(soilStock({ha:1,atual:0,alvo:1,unidade:'cmolc/dm3',profundidadeCm:20}).kKgHa,782);
+const f=fertilizer({ha:13,n:100,p:60,k:100,formulaKgHa:200,formulaN:4,formulaP:30,formulaK:10,ureiaN:46,fosfatoP:18,kclK:60});assert.equal(f.produtos[1].kgHa,200);assert.equal(f.produtos[2].kgHa,0);assert.ok(Math.abs(f.produtos[3].kgHa-133.3333333)<1e-6);
+assert.equal(pastureTargets({fase:'manutencao',nivel:'alto',classeP:'alta',classeK:'baixa',argila:20,nIntensivo:null}).N,null);
+assert.equal(pastureTargets({fase:'manutencao',nivel:'alto',classeP:'alta',classeK:'baixa',argila:20,nIntensivo:null}).K2O,200);
+assert.equal(pastureTargets({fase:'formacao',nivel:'medio',classeP:'baixa',classeK:'media',argila:20,nIntensivo:null}).P2O5,70);
+console.log('AGRONOMY_CALCULATOR_QA: PASS (lime, K units, NPK credit and regional table cases)');

@@ -1,0 +1,33 @@
+// Deterministic agronomic arithmetic; no automatic prescription or assumed uptake.
+// Embrapa Pará 2020, Pastagem cultivada, pp.385–389:
+// https://www.infoteca.cnptia.embrapa.br/infoteca/bitstream/doc/1127331/1/LV-RecomendacaoSolo-2020-385-392.pdf
+const ok=(v:unknown,min:number,max:number):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
+export function lime(x:{ha:number;ctc:number;vAtual:number;vAlvo:number;prnt:number}){
+ if(!ok(x.ha,0.001,100000)||!ok(x.ctc,0.001,100)||!ok(x.vAtual,0,100)||!ok(x.vAlvo,0,100)||!ok(x.prnt,1,200))return null;
+ const tHa=Math.max(0,x.ctc*(x.vAlvo-x.vAtual)/x.prnt);
+ return {tHa,totalT:tHa*x.ha,kgHa:tHa*1000,metodo:'Saturação por bases, referência 0–20 cm; não é dose operacional para aplicação superficial.',alerta:'Validar cultura, Ca, Mg, método de aplicação e dose prática com responsável técnico.'};
+}
+export function soilStock(x:{atual:number;alvo:number;unidade:'mg/dm3'|'cmolc/dm3';profundidadeCm:number;ha:number}){
+ if(!ok(x.atual,0,100000)||!ok(x.alvo,0,100000)||!ok(x.profundidadeCm,0.1,100)||!ok(x.ha,0.001,100000)||!['mg/dm3','cmolc/dm3'].includes(x.unidade))return null;
+ const factor=x.unidade==='cmolc/dm3'?391:1,delta=Math.max(0,(x.alvo-x.atual)*factor),k=delta*x.profundidadeCm/10;
+ return {deltaMgDm3:delta,kKgHa:k,k2oKgHa:k*1.205,k2oTotal:k*1.205*x.ha,limite:'Equivalência teórica do K extraível no volume de solo. Não é dose de adubo nem previsão de aumento no laudo; perdas, fixação, absorção e método analítico não são considerados.'};
+}
+export type FertInput={ha:number;n:number;p:number;k:number;formulaKgHa:number;formulaN:number;formulaP:number;formulaK:number;ureiaN:number;fosfatoP:number;kclK:number};
+export function fertilizer(x:FertInput){
+ if(!ok(x.ha,0.001,100000)||![x.n,x.p,x.k,x.formulaKgHa].every(v=>ok(v,0,10000))||![x.formulaN,x.formulaP,x.formulaK].every(v=>ok(v,0,100))||x.formulaN+x.formulaP+x.formulaK>100||![x.ureiaN,x.fosfatoP,x.kclK].every(v=>ok(v,0.001,100)))return null;
+ const supplied=[x.formulaN,x.formulaP,x.formulaK].map(v=>x.formulaKgHa*v/100),targets=[x.n,x.p,x.k],remaining=targets.map((v,i)=>Math.max(0,v-supplied[i])),excess=targets.map((v,i)=>Math.max(0,supplied[i]-v));
+ const doses=[x.formulaKgHa,remaining[0]*100/x.ureiaN,remaining[1]*100/x.fosfatoP,remaining[2]*100/x.kclK];
+ return {nutrientesKgHa:{N:x.n,P2O5:x.p,K2O:x.k},fornecidoFormula:supplied,faltaAntesComplemento:remaining,excessoFormula:excess,produtos:['NPK','Ureia','Fonte fosfatada sem N/K','KCl'].map((produto,i)=>({produto,kgHa:doses[i],totalKg:doses[i]*x.ha})),limite:'Balanço de doses-alvo, não prescrição. Fontes complementares tratadas como simples; se MAP ou outra fonte com N, contabilize esse N na fórmula para não duplicar. Confira garantias do rótulo.'};
+}
+export function pastureTargets(x:{fase:'formacao'|'manutencao';nivel:'baixo'|'medio'|'alto';classeP:'baixa'|'media'|'alta';classeK:'baixa'|'media'|'alta';argila:number;nIntensivo:number|null}){
+ const level=['baixo','medio','alto'].indexOf(x.nivel),p=['baixa','media','alta'].indexOf(x.classeP),k=['baixa','media','alta'].indexOf(x.classeK);
+ if(level<0||p<0||k<0||!ok(x.argila,0,100)||!['formacao','manutencao'].includes(x.fase)||x.nIntensivo!==null&&!ok(x.nIntensivo,0,600))return null;
+ // Tables 3–6, rows ordered by clay: <15, 15–35, >35–60, >60. Source maintenance table rounds 36–60.
+ const clay=x.argila<15?0:x.argila<=35?1:x.argila<=60?2:3;
+ const formationP=[[[30,15,0],[50,25,0],[70,35,0],[80,45,0]],[[50,30,0],[70,50,0],[90,70,0],[100,80,0]],[[70,50,20],[90,70,30],[110,90,40],[120,100,50]]];
+ const maintenanceP=[[[15,0,0],[20,0,0],[30,0,0],[40,0,0]],[[20,15,0],[30,20,0],[40,25,0],[50,30,0]],[[30,15,0],[40,20,0],[50,30,0],[60,40,0]]];
+ const formK=[[20,0,0],[40,20,0],[60,30,0]],maintK=[[40,0,0],[100,40,0],[200,100,0]];
+ const form=x.fase==='formacao',n=form?100:level===2?x.nIntensivo:60;
+ const P=(form?formationP:maintenanceP)[level][clay][p],K=(form?formK:maintK)[level][k];
+ return {N:n,P2O5:P,K2O:K,VAlvoIntensivo:level===2?(form?60:50):null,fonte:'Embrapa Pará 2020, pastagem cultivada, tabelas 3–6 e pp.388–389; classes Mehlich-1 devem ser confirmadas; não inferidas automaticamente.',alertas:[n===null?'Informe dose anual de N para sistema intensivo, definida pelo manejo.':'N é referência da publicação, ajustar ao manejo.',K>60||n!==null&&n>60?'Parcelar doses de N/K conforme manejo e chuva.':'Conferir época e aplicação.',K>100?'Atenção à lixiviação de K em solo arenoso.':'Validar textura e método.']};
+}
