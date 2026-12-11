@@ -2,7 +2,7 @@ import {collectFarmFacts,type Turn} from '@/lib/farm-conversation';
 import {brazilToday} from '@/lib/corte';
 import type {createClient} from '@/lib/supabase/server';
 import {paddockStatus,type Paddock,type Occupation} from '@/lib/pasture-status';
-import {lime,soilStock,fertilizer,pastureTargets,type FertInput} from '@/lib/agronomy-calculator';
+import {lime,soilStock,fertilizer,pastureTargets,nutrientProduct,type FertInput} from '@/lib/agronomy-calculator';
 import {mixPlan} from '@/lib/nutrition-plan';
 import {supplementPlan} from '@/lib/supplement-plan';
 import {validSoilResult,type SoilResult} from '@/lib/soil-analysis';
@@ -21,6 +21,7 @@ const tools=[
  tool('consultar_laudos_solo','Consultar os últimos laudos cadastrados de solo da fazenda autorizada, por nome de piquete ou null para todos. Retorna resultados medidos, método, unidade, área, profundidade e data; não invente laudo nem combine amostras. Se houver vários laudos, confirme qual usar.',{piquete:{type:['string','null']}}),
  tool('calcular_calagem','Calcular calagem por saturação de bases para laudo 0–20 cm, CTC a pH 7 em cmolc/dm³, V e PRNT em porcentagem. Exige todos os dados, não invente alvo.',{ha:number,ctc:number,vAtual:number,vAlvo:number,prnt:number}),
  tool('equivalencia_potassio','Conversão teórica de diferença K no solo, não dose de aplicação. Profundidade é espessura da camada. K atual e alvo na mesma unidade.',{ha:number,atual:number,alvo:number,unidade:{type:'string',enum:['mg/dm3','cmolc/dm3']},profundidadeCm:number}),
+ tool('calcular_adubo_individual','Converte meta e crédito de N, P2O5 ou K2O em kg do produto, sacos e orçamento. Teor em % do rótulo. priceKg e bagKg podem ser null; firstPct é parcelamento informado. Não é prescrição.',{ha:number,nutriente:{type:'string',enum:['N','P2O5','K2O']},metaKgHa:number,creditoKgHa:number,teorPct:number,priceKg:{type:['number','null']},bagKg:{type:['number','null']},firstPct:number}),
  tool('calcular_adubos','Converte metas em kg/ha de N, P2O5, K2O e dose de fórmula NPK em quantidades comerciais. Teores em percentagem do rótulo, não inferir dados. Fonte fosfatada simples sem N/K.',Object.fromEntries(['ha','n','p','k','formulaKgHa','formulaN','formulaP','formulaK','ureiaN','fosfatoP','kclK'].map(k=>[k,number]))),
  tool('referencia_pastagem_para','Embrapa Pará 2020: metas NPK por classe P/K Mehlich-1 confirmada, textura, fase e nível. N intensivo anual pode ser null, não invente classificação.',{fase:{type:'string',enum:['formacao','manutencao']},nivel:{type:'string',enum:['baixo','medio','alto']},classeP:{type:'string',enum:['baixa','media','alta']},classeK:{type:'string',enum:['baixa','media','alta']},argila:number,nIntensivo:{type:['number','null']}}),
  tool('simular_concentrado','Cenário hipotético de concentrado. Use valores informados ou confirmados: quantidade de animais, peso médio de referência em kg, percentual do peso vivo (0,5 significa meio por cento; envie 0.5 e NÃO 0.005, pois este campo não é fração), preço R$/kg e dias. Não é formulação nutricional.',{animais:number,peso_kg:number,percentual_pv:number,preco_kg:number,dias:number}),
@@ -63,6 +64,7 @@ export async function runFarmTool(db:Db,farmId:string,name:string,args:unknown,t
   const data=matching.slice(0,10).map(r=>({piquete:selected.find(p=>p.id===r.piquete_id)?.nome,area_ha:Number(selected.find(p=>p.id===r.piquete_id)?.area_ha),amostra:r.amostra,coleta:r.coleta,emissao:r.emissao,cultura:r.cultura,profundidade_inicio:r.profundidade_inicio,profundidade_fim:r.profundidade_fim,resultados:Array.isArray(r.resultados)?r.resultados.filter((x:SoilResult)=>x&&validSoilResult(x)):[]}));
   return {origem:'registros reais da fazenda',ferramenta:'consultar_laudos_solo',laudos_encontrados:matching.length,laudos:data,limite:'Até dez laudos mais recentes por coleta. Não combine amostras. Confirme classe P/K pelo método do laudo, data, cultura e profundidade antes de recomendar.'};
  }
+ if(name==='calcular_adubo_individual'){const r=nutrientProduct(a as unknown as Parameters<typeof nutrientProduct>[0]);return r?{origem:'simulação, não registro',premissas:a,resultado:r}:invalid;}
  if(['calcular_calagem','equivalencia_potassio','calcular_adubos','referencia_pastagem_para'].includes(name)){
  const result=name==='calcular_calagem'?lime(a as unknown as Parameters<typeof lime>[0]):name==='equivalencia_potassio'?soilStock(a as unknown as Parameters<typeof soilStock>[0]):name==='calcular_adubos'?fertilizer(a as unknown as FertInput):pastureTargets(a as unknown as Parameters<typeof pastureTargets>[0]);
  return result?{origem:'simulação, não registro',premissas:a,resultado:result}:invalid;

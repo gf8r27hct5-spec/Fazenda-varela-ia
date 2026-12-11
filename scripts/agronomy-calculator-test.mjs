@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import ts from 'typescript';
 const js=ts.transpileModule(readFileSync(new URL('../src/lib/agronomy-calculator.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {lime,soilStock,fertilizer,pastureTargets}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const {lime,soilStock,fertilizer,pastureTargets,nutrientProduct,productBudget}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
 assert.equal(lime({ha:13,ctc:4,vAtual:20,vAlvo:50,prnt:80}).tHa,1.5);
 assert.equal(lime({ha:13,ctc:4,vAtual:20,vAlvo:50,prnt:80}).totalT,19.5);
 assert.equal(lime({ha:13,ctc:4,vAtual:60,vAlvo:50,prnt:80}).tHa,0);
@@ -13,3 +13,12 @@ assert.equal(pastureTargets({fase:'manutencao',nivel:'alto',classeP:'alta',class
 assert.equal(pastureTargets({fase:'manutencao',nivel:'alto',classeP:'alta',classeK:'baixa',argila:20,nIntensivo:null}).K2O,200);
 assert.equal(pastureTargets({fase:'formacao',nivel:'medio',classeP:'baixa',classeK:'media',argila:20,nIntensivo:null}).P2O5,70);
 console.log('AGRONOMY_CALCULATOR_QA: PASS (lime, K units, NPK credit and regional table cases)');
+
+const u=nutrientProduct({ha:10,nutriente:'N',metaKgHa:90,creditoKgHa:0,teorPct:45,priceKg:3,bagKg:50,firstPct:60});
+assert.equal(u.kgHa,200);assert.equal(u.totalKg,2000);assert.equal(u.bags,40);assert.equal(u.cost,6000);assert.equal(u.firstKg,1200);assert.equal(u.secondKg,800);
+const k=nutrientProduct({ha:13,nutriente:'K2O',metaKgHa:100,creditoKgHa:40,teorPct:60,priceKg:null,bagKg:50,firstPct:50});assert.equal(k.kgHa,100);assert.equal(k.bags,26);assert.equal(k.cost,null);
+const p=nutrientProduct({ha:1,nutriente:'P2O5',metaKgHa:50,creditoKgHa:30,teorPct:20,priceKg:2,bagKg:60,firstPct:50});assert.equal(p.totalKg,100);assert.equal(p.bags,2);assert.equal(p.purchaseCost,240);assert.equal(p.leftoverKg,20);
+assert.equal(productBudget({ha:1,kgHa:0,priceKg:null,bagKg:50,firstPct:60}).bags,0);
+assert.equal(productBudget({ha:1,kgHa:10,priceKg:-2,bagKg:50,firstPct:60}),null);
+assert.equal(productBudget({ha:1,kgHa:10,priceKg:2,bagKg:0,firstPct:60}),null);
+console.log('FERTILIZER_BUDGET_QA: PASS (N/P/K, credits, bags, split, missing prices and invalid input)');

@@ -31,3 +31,16 @@ export function pastureTargets(x:{fase:'formacao'|'manutencao';nivel:'baixo'|'me
  const P=(form?formationP:maintenanceP)[level][clay][p],K=(form?formK:maintK)[level][k];
  return {N:n,P2O5:P,K2O:K,VAlvoIntensivo:level===2?(form?60:50):null,fonte:'Embrapa Pará 2020, pastagem cultivada, tabelas 3–6 e pp.388–389; classes Mehlich-1 devem ser confirmadas; não inferidas automaticamente.',alertas:[n===null?'Informe dose anual de N para sistema intensivo, definida pelo manejo.':'N é referência da publicação, ajustar ao manejo.',K>60||n!==null&&n>60?'Parcelar doses de N/K conforme manejo e chuva.':'Conferir época e aplicação.',K>100?'Atenção à lixiviação de K em solo arenoso.':'Validar textura e método.']};
 }
+
+// All prices are optional. Blank is unknown, not zero. Costs refer to consumed quantity,
+// while packaging quantity is rounded up for purchasing. No automatic write to finance.
+export function productBudget(x:{ha:number;kgHa:number;priceKg:number|null;bagKg:number|null;firstPct:number}){
+ if(!ok(x.ha,0.001,100000)||!ok(x.kgHa,0,10000000)||x.priceKg!==null&&!ok(x.priceKg,0,1000000)||x.bagKg!==null&&!ok(x.bagKg,0.001,100000)||!ok(x.firstPct,0,100))return null;
+ const kg=x.ha*x.kgHa,first=kg*x.firstPct/100,bags=x.bagKg===null?null:Math.ceil(kg/x.bagKg-1e-10),buyKg=bags===null||x.bagKg===null?null:bags*x.bagKg;
+ return {kgHa:x.kgHa,totalKg:kg,firstKg:first,secondKg:kg-first,bags,buyKg,leftoverKg:buyKg===null?null:Math.max(0,buyKg-kg),costHa:x.priceKg===null?null:x.kgHa*x.priceKg,cost:x.priceKg===null?null:kg*x.priceKg,purchaseCost:x.priceKg===null||buyKg===null?null:buyKg*x.priceKg};
+}
+export function nutrientProduct(x:{ha:number;nutriente:'N'|'P2O5'|'K2O';metaKgHa:number;creditoKgHa:number;teorPct:number;priceKg:number|null;bagKg:number|null;firstPct:number}){
+ if(!['N','P2O5','K2O'].includes(x.nutriente)||!ok(x.metaKgHa,0,10000)||!ok(x.creditoKgHa,0,10000)||!ok(x.teorPct,0.001,100))return null;
+ const falta=Math.max(0,x.metaKgHa-x.creditoKgHa),budget=productBudget({ha:x.ha,kgHa:falta*100/x.teorPct,priceKg:x.priceKg,bagKg:x.bagKg,firstPct:x.firstPct});
+ return budget?{nutriente:x.nutriente,metaKgHa:x.metaKgHa,creditoKgHa:x.creditoKgHa,faltaKgHa:falta,excessoKgHa:Math.max(0,x.creditoKgHa-x.metaKgHa),teorPct:x.teorPct,...budget,limite:'Conversão de meta definida de nutriente em massa do produto; não é dose recomendada. P e K expressos como P₂O₅ e K₂O. Confira o rótulo e outras garantias do produto.'}:null;
+}
