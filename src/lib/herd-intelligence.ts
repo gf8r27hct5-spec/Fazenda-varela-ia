@@ -49,8 +49,9 @@ export function forecast(s:ForecastInput){
  const after=rows.find(r=>r.day>best.day&&r.incremental<best.incremental-1e-8)??null;
  const loss=rows.find(r=>r.day>best.day&&r.incremental< -1e-8)??null;
  const totalLoss=pastCost===null?null:rows.find(r=>r.day>best.day&&r.cycleMargin!==null&&r.cycleMargin< -1e-8)??null;
+ const currentLoss=pastCost!==null&&rows[0].cycleMargin!< -1e-8;
  const checkpoints=rows.filter(r=>standardHorizons.includes(r.day)||r.day===horizon||r.day===rows.at(-1)!.day);
- return {rows,checkpoints,best,after,loss,totalLoss,nowNet,opportunityDay,minGmd:(t.cost+opportunityDay)/(factor*priceLater),maxDailyCost:t.gmd*factor*priceLater-opportunityDay,limited:rows.length-1<horizon};
+ return {rows,checkpoints,best,after,loss,totalLoss,currentLoss,nowNet,opportunityDay,minGmd:(t.cost+opportunityDay)/(factor*priceLater),maxDailyCost:t.gmd*factor*priceLater-opportunityDay,limited:rows.length-1<horizon};
 }
 
 export type AccruedReference={animalId:string;purchase:number|null;operating:number|null;categories:number;start:string;end:string;review:boolean};

@@ -28,8 +28,10 @@ export default async function Intelligence(){
  // Bound the workload of historical allocations; unsupported cohorts retain the purchase reference only.
  const eligible=[...cohorts].filter(([d])=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&Date.parse(today)-Date.parse(d)>=0&&Date.parse(today)-Date.parse(d)<=365*86400000);
  if(feed&&historical&&eligible.length<=32&&animals.length<=1500&&feed[2].length<=30000&&historical[0].length<=30000){
+ try{
  const data={lots,animals,transactions:historical[0],movements:feed[0],consumption:resolveFeedRevisions(feed[1],feed[7],'consumo'),history:feed[2],silage:resolveFeedRevisions(feed[3],feed[7],'movimento'),harvests:feed[4],forageCosts:feed[5],silageHeads:feed[6]};
  for(const [start,group] of eligible){const refs=buildCostReferences(data,start,today).references;for(const a of group)accrued.push(accruedReference(a,refs.find(r=>r.animalId===String(a.id)),today));}
+ }catch{accrued.length=0;}
  }
  for(const a of active)if(!accrued.some(r=>r.animalId===String(a.id)))accrued.push(accruedReference(a,undefined,today));
  return shell(<HerdIntelligence accrued={accrued} animals={observations(animals,weights,today)} lots={lots.filter(l=>l.sistema==='corte').map(l=>({id:String(l.id),name:String(l.nome)}))} today={today} reference={reference?{daily:reference.perDay,records:reference.records,heads:reference.heads,start:period.start,end:period.end}:null}/>);

@@ -29,3 +29,6 @@ const missing=accruedReference(animal('b'),undefined,'2026-12-10');
 assert.equal(missing.operating,null);assert.equal(summarizeAccrued([known,missing]).subtotal,null);
 assert.equal(accruedReference(animal('a'),{animalId:'a',amounts:{suplemento:12000},start:'2026-09-02',end:'2026-12-10',historicalFrom:'2026-09-01T03:00:00Z',review:false},'2026-12-10').operating,null);
 console.log('ACCRUED_REFERENCE_QA: PASS (exact cycle, categories, missing coverage never zero)');
+
+assert.equal(forecast({...base,pastCost:10000}).currentLoss,true);
+assert.equal(forecast({...base,pastCost:null}).currentLoss,false);
