@@ -81,14 +81,33 @@ try{
      await fill('Concentrado (% do peso vivo/dia)','0.5');
      await fill('Concentrado (R$/kg)','2');
      await fill('Equipe total (R$/mês)','4000');
-     await fill('Parcela da equipe destinada ao lote (%)','30');
+     await fill('Total de cabeças para diluir os custos fixos','200');
      await fill('Preço esperado da arroba (R$)','345');
      await fill('Rendimento de carcaça (%)','51');
-     await visible(page.getByRole('heading',{name:/50\.848,00 de resultado do lote/}));
+     await visible(page.getByRole('heading',{name:/52\.181,33 de resultado do lote/}));
      await visible(page.getByText('Preço máximo de aquisição',{exact:false}).or(page.getByText('Compra máxima para retorno desejado',{exact:true})));
      await page.getByLabel('Conferi todos os custos e os campos com valor zero.').check();
      assert.equal(await page.getByText('Estimativa preliminar:',{exact:false}).count(),0);
      await layout(page);
+     const originalTheme=await page.evaluate(()=>document.documentElement.getAttribute('data-theme'));
+     for(const theme of ['light','dark','system-dark']){
+      await page.emulateMedia({colorScheme:theme==='system-dark'?'dark':'light'});
+      await page.evaluate(t=>{if(t==='system-dark')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',t)},theme);
+      for(const label of ['Preço por kg vivo (R$)','Forma de compra']){
+       const field=page.getByLabel(label,{exact:true});await field.focus();
+       const contrast=await field.evaluate(el=>{
+        const style=getComputedStyle(el),parse=v=>v.match(/[\d.]+/g).slice(0,3).map(Number);
+        const lum=v=>parse(v).map(n=>{const x=n/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((s,n,i)=>s+n*[.2126,.7152,.0722][i],0);
+        const a=lum(style.color),b=lum(style.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+       });
+       assert.ok(contrast>=4.5,'insufficient field contrast: '+theme+' '+label+' '+contrast);
+      }
+     }
+     await page.evaluate(t=>{if(t===null)document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',t)},originalTheme);
+     await page.emulateMedia({colorScheme:null});
+     await fill('Total de cabeças para diluir os custos fixos','39');
+     await visible(page.getByRole('alert').filter({hasText:'O total de cabeças para rateio'}));
+     await fill('Total de cabeças para diluir os custos fixos','200');
      await fill('Preço esperado da arroba (R$)','1');
      await visible(page.getByText('Resultado negativo neste cenário.',{exact:false}));
      await fill('Quantidade de cabeças','0');
