@@ -28,3 +28,8 @@ assert.equal(f.despesas_por_fornecedor.find(c=>c.nome==='Teste').valor,462);
 assert.equal(f.comparacao_mes_ate_hoje.variacao_percentual,156);
 assert.equal(financeFacts(rows,[],'2026-12-06','2027-01-01','2027-01-31').despesas,2200);
 console.log('FINANCE_INSIGHTS_TEST: PASS (12 assertions)');
+
+assert.equal(f.comparacao_mes_ate_hoje.diferenca_reais,312);
+assert.equal(f.comparacao_mes_ate_hoje.lancamentos_atual,3);
+assert.equal(f.comparacao_mes_ate_hoje.lancamentos_anterior,2);
+assert.equal(financeFacts([],[],'2026-03-31',null,null).comparacao_mes_ate_hoje.fim_anterior,'2026-02-28');

@@ -139,6 +139,12 @@ try{
      stage('enviar consulta direta de corte');await query.fill('Quantos animais de corte tenho?');await page.getByRole('button',{name:'Perguntar',exact:true}).click();
      const reply=await direct;const responseBody=await reply.json().catch(()=>({}));const reason=responseBody.error==='Origem inválida.'?'origem':responseBody.error==='Fazenda indisponível para esta conta.'?'conta':'outro';stage('resposta HTTP consulta direta: '+reply.status()+(reply.status()===403?' / '+reason:''));assert.equal(reply.status(),200);stage('marcador de rota direta');assert.match(reply.headers()['server-timing']||'',/^direct;dur=/);
      stage('resposta de corte exibida');await visible(page.getByText(/Você tem \d+ animais ativos cadastrados no gado de corte/));
+     stage('comparação financeira da pergunta real do iPhone');
+     const financeReply=page.waitForResponse(r=>r.url().endsWith('/api/assistant/ask')&&r.request().method()==='POST');
+     await query.fill('Comparem meus gastos com o mês anterior.');await page.getByRole('button',{name:'Perguntar',exact:true}).click();
+     const fr=await financeReply;assert.equal(fr.status(),200);assert.match(fr.headers()['server-timing']||'',/^direct;dur=/);
+     const fa=await fr.json();assert.match(fa.answer,/Comparação das despesas registradas por competência/);assert.match(fa.answer,/Mês atual .*R\$/);assert.match(fa.answer,/Mês anterior .*R\$/);
+     await visible(page.getByText(/Comparação das despesas registradas por competência/));
      const pcm=Buffer.alloc(44+16000*2*2);pcm.write('RIFF',0);pcm.writeUInt32LE(pcm.length-8,4);pcm.write('WAVEfmt ',8);pcm.writeUInt32LE(16,16);pcm.writeUInt16LE(1,20);pcm.writeUInt16LE(1,22);pcm.writeUInt32LE(16000,24);pcm.writeUInt32LE(32000,28);pcm.writeUInt16LE(2,32);pcm.writeUInt16LE(16,34);pcm.write('data',36);pcm.writeUInt32LE(pcm.length-44,40);
      await page.route('**/api/assistant/speech',route=>route.fulfill({status:200,contentType:'audio/wav',body:pcm}));
      stage('selecionar modo voz');await mode.getByRole('button',{name:'Voz',exact:true}).click();await visible(mode.getByRole('button',{name:'Voz',exact:true,pressed:true}));
