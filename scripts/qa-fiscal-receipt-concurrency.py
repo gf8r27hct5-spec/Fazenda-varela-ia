@@ -16,7 +16,9 @@ def assert_eq(actual,expected):
     if actual!=expected: raise AssertionError((actual,expected))
 def uid(n): return 'f0000000-0000-4000-8000-'+str(n).zfill(12)
 farm,user,stock,dest=[uid(i) for i in (1,2,3,4)]
-def tx(expr): return f"begin;set local role authenticated;set local statement_timeout='15s';select set_config('request.jwt.claim.sub','{user}',true);select {expr};"
+def tx(expr):
+    statement=expr if expr.lower().startswith("with ") else "select "+expr
+    return f"begin;set local role authenticated;set local statement_timeout='15s';select set_config('request.jwt.claim.sub','{user}',true);{statement};"
 def call(expr): return run(tx(expr)+'commit;').splitlines()[-1]
 def launch(expr,name,hold=False):
     q=tx(expr)+('select pg_sleep(5);' if hold else '')+'commit;'
@@ -88,3 +90,49 @@ race(receive(d,50,conversion=conv),receive(e,50))
 assert_eq(balances(),dict(saldo=400,alternativo=0,custo=1.925,movimentos=5,despesas=5,valor=570,valor_movimentos=570))
 assert_eq(run(f"select count(*) from public.movimentacoes_estoque where conversao_embalagem_id='{conv}'"),'1')
 print('FISCAL_CONCURRENCY_QA: PASS (3 pairs, 6 concurrent calls, observed lock waits, no duplicated expense or receipt)')
+
+# Add only the synthetic table contracts required by the exact consumption trigger.
+run("""
+create table public.lotes(id uuid primary key,fazenda_id uuid not null,ativo boolean not null default true);
+create table public.receitas_racao(id uuid primary key,fazenda_id uuid not null,unique(fazenda_id,id));
+create table public.versoes_receita_racao(id uuid primary key,fazenda_id uuid not null,receita_id uuid not null);
+create table public.fabricacoes_racao(id uuid primary key,fazenda_id uuid not null,versao_id uuid not null,estoque_saida_id uuid not null);
+create table public.planos_suplementacao(id uuid primary key,fazenda_id uuid not null,lote_id uuid not null,inicio date not null,dias integer not null,produto_snapshot jsonb not null);
+create table public.consumos_suplementacao(id uuid primary key,fazenda_id uuid not null,plano_id uuid not null,usuario_id uuid not null default auth.uid(),data_consumo date not null,quantidade_kg numeric(14,3) not null,cabecas integer not null,destino_custo_venda text not null,estoque_id uuid,lote_id uuid,custo_kg numeric(14,4),custo_total numeric(14,2),movimentacao_id uuid,unique(fazenda_id,plano_id,data_consumo));
+grant insert,select on public.consumos_suplementacao to authenticated;
+""")
+load('prototipo-distribuicao-racao-nao-aplicar.sql')
+run("""
+alter function private.registrar_consumo_suplemento() security definer;
+revoke all on function private.registrar_consumo_suplemento() from public,anon,authenticated;
+create trigger qa_consume before insert on public.consumos_suplementacao for each row execute function private.registrar_consumo_suplemento();
+""")
+feed,recipe,version,batch,lot1,lot2=[uid(i) for i in range(200,206)]
+plans=[uid(i) for i in range(210,214)]
+run(f"""insert into public.estoque(id,fazenda_id,nome,unidade,quantidade_atual,custo_medio) values('{feed}','{farm}','Concentrado QA','kg',100,2.5);
+insert into public.lotes(id,fazenda_id) values('{lot1}','{farm}'),('{lot2}','{farm}');
+insert into public.receitas_racao(id,fazenda_id) values('{recipe}','{farm}');
+insert into public.versoes_receita_racao(id,fazenda_id,receita_id) values('{version}','{farm}','{recipe}');
+insert into public.fabricacoes_racao(id,fazenda_id,versao_id,estoque_saida_id) values('{batch}','{farm}','{version}','{feed}');
+""")
+for i,p in enumerate(plans):
+    lot=lot1 if i%2==0 else lot2
+    snapshot=json.dumps({'estoque_id':feed})
+    run(f"insert into public.planos_suplementacao(id,fazenda_id,lote_id,inicio,dias,produto_snapshot) values('{p}','{farm}','{lot}',{day}-1,30,'{snapshot}'::jsonb)")
+def consume(n,plan,qty,destination='venda'):
+    return f"with c as (insert into public.consumos_suplementacao(id,fazenda_id,plano_id,data_consumo,quantidade_kg,cabecas,destino_custo_venda) values('{uid(n)}','{farm}','{plan}',{day},{qty},20,'{destination}') returning id) select id from c"
+def consumption_snapshot():
+    return json.loads(run(f"""select json_build_object('saldo',(select quantidade_atual from public.estoque where id='{feed}'),'custo',(select custo_medio from public.estoque where id='{feed}'),'consumos',(select count(*) from public.consumos_suplementacao),'movimentos',(select count(*) from public.movimentacoes_estoque where estoque_id='{feed}'),'custo_consumo',(select sum(custo_total) from public.consumos_suplementacao),'despesas',(select count(*) from public.transacoes),'receita_vinculada',(select count(*) from public.consumos_suplementacao where receita_racao_id='{recipe}'))"""))
+# Separate lots cannot jointly consume more than the available 100 kg.
+race(consume(220,plans[0],60),consume(221,plans[1],60,'outra_receita'),'Estoque insuficiente')
+assert_eq(consumption_snapshot(),dict(saldo=40,custo=2.5,consumos=1,movimentos=1,custo_consumo=150,despesas=5,receita_vinculada=1))
+# Same plan/date with distinct IDs: uniqueness violation rolls back the trigger's debit.
+race(consume(222,plans[2],10),consume(223,plans[2],10),'duplicate key value')
+assert_eq(consumption_snapshot(),dict(saldo=30,custo=2.5,consumos=2,movimentos=2,custo_consumo=175,despesas=5,receita_vinculada=2))
+# Receipt locks the shared stock first; the waiting consumption uses the new weighted cost.
+f=fixture(35,70,210,origin='importacao')
+race(receive(f,70,feed),consume(224,plans[3],20,'outra_receita'))
+assert_eq(consumption_snapshot(),dict(saldo=80,custo=2.85,consumos=3,movimentos=4,custo_consumo=232,despesas=6,receita_vinculada=3))
+assert_eq(run("select sum(custo_total) from public.consumos_suplementacao where destino_custo_venda='venda'"),'175.00')
+assert_eq(run("select sum(custo_total) from public.consumos_suplementacao where destino_custo_venda='outra_receita'"),'57.00')
+print('CONSUMPTION_CONCURRENCY_QA: PASS (3 pairs, 6 concurrent calls, observed lock waits, correct cost allocation)')
