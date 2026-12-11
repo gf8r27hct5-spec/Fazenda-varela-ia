@@ -1,7 +1,7 @@
 name: QA fiscal sem credenciais
 on:
   push:
-    branches: [desenvolvimento-v2-financeiro, qa/simulador-compra-gado, qa/inteligencia-pecuaria]
+    branches: [desenvolvimento-v2-financeiro, qa/simulador-compra-gado, qa/inteligencia-pecuaria, qa/assistente-voz-final]
   workflow_dispatch:
 permissions:
   contents: read
