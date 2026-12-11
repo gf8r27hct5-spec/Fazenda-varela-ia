@@ -1,0 +1,36 @@
+name: QA concorrência de recebimento fiscal
+on:
+  push:
+    branches: [qa/concorrencia-recebimento-fiscal, desenvolvimento-v2-financeiro]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fiscal-receipt:
+    name: Recebimentos fiscais simultâneos em PostgreSQL descartável
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: qa_local_only
+          POSTGRES_DB: fazenda_concurrency_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: qa_local_only
+      PGDATABASE: fazenda_concurrency_qa
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: psql --version
+      - run: python3 scripts/qa-fiscal-receipt-concurrency.py
