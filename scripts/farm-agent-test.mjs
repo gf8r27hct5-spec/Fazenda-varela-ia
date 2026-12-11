@@ -66,3 +66,5 @@ const missing=await runFarmTool(db,farm,'consultar_laudos_solo',{piquete:null},t
 data.analises_solo=[{piquete_id:'p1',amostra:'QA-A',coleta:'2026-11-20',profundidade_inicio:0,profundidade_fim:20,cultura:'Mombaça',resultados:[{analyte:'k',unit:'mg/dm³',method:'Mehlich-1',value:5,status:'measured'}]}];
 const report=await runFarmTool(db,farm,'consultar_laudos_solo',{piquete:'Piquete 1'},today);assert.equal(report.laudos_encontrados,1);assert.equal(report.laudos[0].resultados[0].value,5);assert.equal((await runFarmTool(db,farm,'consultar_laudos_solo',{piquete:'Piquete 2'},today)).laudos_encontrados,0);
 console.log('FARM_AGENT_AGRONOMY_QA: PASS (arbitrary nutrition percentages, voice forms, shared calculation, soil units and scoped reports)');
+
+const cl=await runFarmTool(db,farm,'classificar_solo_mehlich',{p:12,k:11.75,argila:20,pMethod:'Mehlich 1',kMethod:'Mehlich 1'},today);assert.equal(cl.resultado.P,'media');assert.equal(cl.resultado.K,'baixa');assert.ok((await runFarmTool(db,farm,'classificar_solo_mehlich',{p:12,k:11.75,argila:20,pMethod:'Resina',kMethod:'Mehlich 1'},today)).erro);console.log('SOIL_AGENT_CLASS_QA: PASS');

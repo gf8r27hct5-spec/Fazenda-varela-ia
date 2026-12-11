@@ -46,6 +46,7 @@ export function nutrientProduct(x:{ha:number;nutriente:'N'|'P2O5'|'K2O';metaKgHa
 }
 
 // Embrapa Pará 2020, Interpretação dos resultados, p.63, tables 1 and 2.
+// https://www.infoteca.cnptia.embrapa.br/infoteca/bitstream/doc/1127238/1/LV-RecomendacaoSolo-2020-63-66.pdf
 // Published bands use integer concentrations. Fractional gaps are not silently rounded.
 export function soilClass(value:number,limits:[number,number,number]){
  if(!ok(value,0,100000))return null;
