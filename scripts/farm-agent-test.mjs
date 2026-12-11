@@ -23,6 +23,7 @@ assert.match(actual.answer,/512,00/);assert.ok(access.includes('transacoes'));
 const repaired=await farmAgent(db,farm,'Quanto gastei?',[],today,mock([call('consultar_registros',{dominios:['financeiro'],inicio:null,fim:null}),respond('Você gastou R$ 999,00.','registros'),respond('Você registrou R$ 512,00 em despesas.','registros')]));
 assert.match(repaired.answer,/512,00/);
 assert.equal(verifyNumbers('R$ 1.234,56 e 0,5%',[{valor:1234.56,p:0.5}],''),true);
+assert.equal(verifyNumbers('11/12/2026',[{data:'2026-12-11'}],''),true);
 assert.equal(verifyNumbers('R$ 999,00',[{valor:1234.56}],''),false);
 assert.ok((await runFarmTool(db,farm,'sql',{query:'delete'},today)).erro);
 assert.ok((await runFarmTool(db,farm,'simular_concentrado',{...args,animais:-1},today)).erro);

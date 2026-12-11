@@ -27,6 +27,15 @@ try{
  const before=performance.now();
  const reply=await conversationalAnswer(db,farm,'Qual o último peso registrado do brinco QA205?',[]);
  assert.match(reply.answer,/293/,'The real model must report the known synthetic weight');record('conversation',before);
+ const {farmAgent}=load(resolve('src/lib/farm-agent.ts'));
+ const conversationalStart=performance.now();
+ const initial=await farmAgent(db,farm,'Quero avaliar se fazer a minha própria ração vale a pena. O que devo comparar?',[]);
+ assert.ok(initial.answer.length>40&&!/não consegui concluir/i.test(initial.answer),'Natural advice should not fail');
+ const follow=await farmAgent(db,farm,'Meio por cento do peso vivo.',[{role:'user',text:'São 40 animais de 400 kg, concentrado de R$ 2/kg por 30 dias. Quero saber consumo diário do lote e custo no período.'},{role:'assistant',text:'Qual percentual do peso vivo pretende fornecer?'}]);
+ assert.match(follow.answer,/\b80\b/);assert.match(follow.answer,/4[.\s]?800/);record('consultor_contextual',conversationalStart);
+ const actual=await farmAgent(db,farm,'Qual o último peso registrado do brinco QA205?',[]);
+ assert.match(actual.answer,/293/);
+ console.log('FARM_AGENT_LIVE_QA PASS natural advice, contextual scenario and scoped actual data');
  const voiceStart=performance.now();
  const speech=await fetch('https://api.openai.com/v1/audio/speech',{method:'POST',headers,body:JSON.stringify({model:'gpt-4o-mini-tts',voice:'coral',input:'O lote de teste tem vinte animais.',response_format:'mp3',instructions:'Fale em português brasileiro de forma clara.'}),signal:AbortSignal.timeout(30000)});
  assert.ok(speech.ok,'TTS HTTP '+speech.status);const audio=await speech.arrayBuffer();assert.ok(audio.byteLength>1000);record('speech',voiceStart);

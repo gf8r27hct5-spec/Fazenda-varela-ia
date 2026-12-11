@@ -61,7 +61,7 @@ export async function runFarmTool(db:Db,farmId:string,name:string,args:unknown,t
 }
 // Display numbers are Brazilian; server numeric facts are collected as numbers, not parsed from JSON punctuation.
 const canonical=(n:number)=>Number.isFinite(n)?String(Object.is(n,-0)?0:n):'';
-function tokens(text:string){return [...text.matchAll(/-?\d+(?:[.,]\d+)*/g)].map(m=>{const s=m[0];return canonical(Number(s.includes(',')?s.replace(/\./g,'').replace(',','.'): /^-?\d{1,3}(?:\.\d{3})+$/.test(s)?s.replace(/\./g,''):s));}).filter(Boolean);}
+function tokens(text:string){return [...text.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g,'$1/$2/$3').matchAll(/-?\d+(?:[.,]\d+)*/g)].map(m=>{const s=m[0];return canonical(Number(s.includes(',')?s.replace(/\./g,'').replace(',','.'): /^-?\d{1,3}(?:\.\d{3})+$/.test(s)?s.replace(/\./g,''):s));}).filter(Boolean);}
 export function verifyNumbers(answer:string,outputs:unknown[],userText:string){
  const allowed=new Set(tokens(userText));
  function visit(v:unknown){if(typeof v==='number'&&Number.isFinite(v)){for(const p of [0,1,2,3])allowed.add(canonical(Number(v.toFixed(p))));allowed.add(canonical(v));}else if(typeof v==='string')tokens(v).forEach(n=>allowed.add(n));else if(Array.isArray(v))v.forEach(visit);else if(v&&typeof v==='object')Object.values(v).forEach(visit);}
@@ -96,6 +96,7 @@ export async function farmAgent(db:Db,farmId:string,question:string,history:Turn
   const modeOk=answer.mode==='geral'?(!hasFacts&&!hasCalculation):answer.mode==='registros'?hasFacts:answer.mode==='simulacao'?hasCalculation:false;
   if(text&&text.length<=1200&&modeOk&&(!(hasFacts||hasCalculation)||verifyNumbers(text,[...results,today],userText)))return {answer:text};
   if(repaired)break;repaired=true;
+  input.push(...output);
   input.push({role:'user',content:'Revise a resposta: não invente valores, use as ferramentas se necessário, mantenha os números exatos dos resultados e premissas e identifique corretamente o modo. Se faltam dados, explique o que está faltando sem pedir reformulação genérica.'});
  }
  // Safe fallback: retain the conversation and ask for only the missing scope, never an invented total.
