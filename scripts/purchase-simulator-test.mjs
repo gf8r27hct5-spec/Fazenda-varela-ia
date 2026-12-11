@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const source=await readFile(new URL('../src/lib/purchase-simulator.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {purchaseScenario}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const base={heads:40,weight:340,buyPrice:10,buyMode:'kg',days:100,gmd:1,saleMode:'arroba',salePrice:345,yieldPct:51,sellingPct:0,lossPct:0,concentratePct:1,concentratePrice:2,silageKg:10,silagePrice:.1,pastureDay:.2,laborMonth:4000,laborShare:25,otherMonth:1000,otherShare:25,healthHead:20,freightIn:1000,freightOut:1000,otherCycle:0,annualCapitalPct:0,targetReturn:10};
+const c=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
+const r=purchaseScenario(base);c(r.endWeight,440);c(r.purchase,136000);c(r.concentrateKg,15600);c(r.concentrate,31200);c(r.silage,4000);c(r.labor,4000*25/100*100/30);c(r.gross,40*440*.51/15*345);c(r.profit,r.gross-r.totalCost);c(r.profitMonth,r.profit*.3);
+const target=purchaseScenario({...base,buyPrice:r.maxBuyKg});c(target.roi,10);
+const zero=purchaseScenario({...base,buyPrice:r.breakEvenBuyKg});c(zero.profit,0);
+const financed=purchaseScenario({...base,annualCapitalPct:12,sellingPct:2,lossPct:5});c(financed.sold,38);c(financed.capital,136000*.12*100/365);c(financed.fee,financed.gross*.02);c(purchaseScenario({...base,annualCapitalPct:12,sellingPct:2,lossPct:5,buyPrice:financed.maxBuyKg}).roi,10);
+c(purchaseScenario({...base,buyMode:'head',buyPrice:3400}).profit,r.profit);
+c(purchaseScenario({...base,saleMode:'kg',salePrice:12}).gross,40*440*12);
+c(purchaseScenario({...base,salePrice:r.breakEvenSale}).profit,0);
+for(const patch of [{heads:0},{days:0},{lossPct:100},{sellingPct:100},{concentratePrice:NaN},{gmd:4},{laborShare:101},{weight:0},{buyPrice:0}])assert.equal(purchaseScenario({...base,...patch}),null);
+console.log('PURCHASE_SIMULATOR_QA: PASS (calculation, price ceilings, break-even, capital, losses, invalid values)');
