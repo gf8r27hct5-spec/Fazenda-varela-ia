@@ -34,3 +34,18 @@ jobs:
           persist-credentials: false
       - run: psql --version
       - run: python3 scripts/qa-fiscal-receipt-concurrency.py
+  compile:
+    name: Compilar interface com proteção de estoque
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:9
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_qa_local_sem_sessao
+      NEXT_TELEMETRY_DISABLED: "1"
+      STOCK_PROTECTION_ENABLED: "true"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npm run build

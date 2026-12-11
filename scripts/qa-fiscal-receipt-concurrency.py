@@ -136,3 +136,29 @@ assert_eq(consumption_snapshot(),dict(saldo=80,custo=2.85,consumos=3,movimentos=
 assert_eq(run("select sum(custo_total) from public.consumos_suplementacao where destino_custo_venda='venda'"),'175.00')
 assert_eq(run("select sum(custo_total) from public.consumos_suplementacao where destino_custo_venda='outra_receita'"),'57.00')
 print('CONSUMPTION_CONCURRENCY_QA: PASS (3 pairs, 6 concurrent calls, observed lock waits, correct cost allocation)')
+
+# Exercise the metadata-only grant with a synthetic owner policy. Not full production RLS.
+run("""
+alter table public.estoque add column categoria text, add column estoque_minimo numeric, add column consumo_medio_dia numeric;
+alter table public.estoque enable row level security;
+create policy qa_owner_read on public.estoque for select to authenticated using(exists(select 1 from public.fazendas f where f.id=estoque.fazenda_id and f.proprietario_id=auth.uid()));
+create policy qa_owner_update on public.estoque for update to authenticated using(exists(select 1 from public.fazendas f where f.id=estoque.fazenda_id and f.proprietario_id=auth.uid())) with check(exists(select 1 from public.fazendas f where f.id=estoque.fazenda_id and f.proprietario_id=auth.uid()));
+revoke update on public.estoque from public,anon,authenticated;
+""")
+load('prototipo-metadados-estoque-nao-aplicar.sql')
+before=consumption_snapshot()
+call(f"with u as (update public.estoque set nome='Concentrado revisado',categoria='Ração',estoque_minimo=10,consumo_medio_dia=5 where id='{feed}' returning id) select id from u")
+assert_eq(run(f"select nome from public.estoque where id='{feed}'"),'Concentrado revisado')
+for col,value in [('quantidade_atual','999'),('custo_medio','0'),('unidade',"'g'")]:
+    try:
+        call(f"with u as (update public.estoque set {col}={value} where id='{feed}' returning id) select id from u")
+    except RuntimeError as exc:
+        assert 'permission denied' in str(exc),str(exc)
+    else:
+        raise AssertionError('protected column was writable: '+col)
+other=uid(299)
+run(f"insert into public.fazendas(id,nome,proprietario_id) values('{other}','Outra QA','{other}');insert into public.estoque(id,fazenda_id,nome,unidade,quantidade_atual,custo_medio) values('{other}','{other}','Externo','kg',0,0)")
+call(f"with u as (update public.estoque set nome='Invadido' where id='{other}' returning id) select count(*) from u")
+assert_eq(run(f"select nome from public.estoque where id='{other}'"),'Externo')
+assert_eq(consumption_snapshot(),before)
+print('STOCK_METADATA_QA: PASS (metadata allowed, three protected columns denied, external row unchanged)')

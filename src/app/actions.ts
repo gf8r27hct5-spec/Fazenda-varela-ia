@@ -632,6 +632,10 @@ export async function editFarmRecord(form:FormData){
     const product=field(form,'produto'),date=dated('data_manejo');
     if(!product||!date)redirect('/painel/sanidade?erro=1');
     changes={produto:product,data_manejo:date,dose:field(form,'dose')||null,proxima_data:dated('proxima_data'),data_fim_carencia:dated('data_fim_carencia'),responsavel:field(form,'responsavel')||null,observacoes:field(form,'observacoes')||null};
+  }else if(table==='estoque'&&process.env.STOCK_PROTECTION_ENABLED==='true'){
+    const name=field(form,'nome'),category=field(form,'categoria'),minimum=numeric('estoque_minimo'),consumption=numeric('consumo_medio_dia'),active=field(form,'ativo');
+    if(form.has('quantidade_atual')||form.has('custo_medio')||form.has('unidade')||!name||name.length>180||category.length>100||!['sim','nao'].includes(active)||field(form,'estoque_minimo')&&minimum===null||field(form,'consumo_medio_dia')&&consumption===null||[minimum,consumption].some(v=>v!==null&&v>100000000))redirect('/painel/estoque?erro=1');
+    changes={nome:name,categoria:category||null,estoque_minimo:minimum,consumo_medio_dia:consumption,ativo:active==='sim'};
   }else if(table==='estoque'){
     const name=field(form,'nome'),unit=field(form,'unidade'),quantity=numeric('quantidade_atual'),minimum=numeric('estoque_minimo'),consumption=numeric('consumo_medio_dia');
     if(!name||!unit||[quantity,minimum,consumption].some(v=>v===null)&&['quantidade_atual','estoque_minimo','consumo_medio_dia'].some(key=>field(form,key)&&numeric(key)===null))redirect('/painel/estoque?erro=1');
