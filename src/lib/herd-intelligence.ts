@@ -52,3 +52,18 @@ export function forecast(s:ForecastInput){
  const checkpoints=rows.filter(r=>standardHorizons.includes(r.day)||r.day===horizon||r.day===rows.at(-1)!.day);
  return {rows,checkpoints,best,after,loss,totalLoss,nowNet,opportunityDay,minGmd:(t.cost+opportunityDay)/(factor*priceLater),maxDailyCost:t.gmd*factor*priceLater-opportunityDay,limited:rows.length-1<horizon};
 }
+
+export type AccruedReference={animalId:string;purchase:number|null;operating:number|null;categories:number;start:string;end:string;review:boolean};
+export function accruedReference(animal:Row,ref:{animalId:string;amounts:Record<string,unknown>;start:string;end:string;historicalFrom:string|null;review:boolean}|undefined,today:string):AccruedReference{
+ const start=String(animal.data_entrada??''),purchase=num(animal.valor_compra);
+ const validPurchase=Number.isFinite(purchase)&&purchase>=0?purchase:null;
+ const values=Object.values(ref?.amounts??{});
+ const valid=!!ref&&ref.animalId===String(animal.id)&&!ref.review&&iso(start)&&iso(today)&&ref.start===start&&ref.end===today&&ref.historicalFrom!==null&&Number.isFinite(Date.parse(ref.historicalFrom))&&Date.parse(ref.historicalFrom)<=Date.parse(start+'T00:00:00-03:00')&&values.length>0&&values.every(v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0);
+ const sum=valid?values.reduce<number>((a,v)=>a+Number(v),0):null;
+ return {animalId:String(animal.id),purchase:validPurchase,operating:sum!==null&&Number.isSafeInteger(sum)?sum/100:null,categories:valid?values.length:0,start,end:today,review:!valid};
+}
+export function summarizeAccrued(rows:AccruedReference[]){
+ const covered=rows.filter(r=>!r.review&&r.purchase!==null&&r.operating!==null);
+ const purchaseKnown=rows.filter(r=>r.purchase!==null);
+ return {heads:rows.length,covered:covered.length,purchase:purchaseKnown.length===rows.length&&rows.length?rows.reduce((n,r)=>n+r.purchase!,0):null,operating:covered.length===rows.length&&rows.length?covered.reduce((n,r)=>n+r.operating!,0):null,subtotal:covered.length===rows.length&&rows.length?covered.reduce((n,r)=>n+r.purchase!+r.operating!,0)/rows.length:null,categories:covered.length?Math.min(...covered.map(r=>r.categories)):0};
+}

@@ -1,7 +1,7 @@
 'use client';
 import {useState} from 'react';
 import Link from 'next/link';
-import {summarize,forecast,type AnimalObservation,type Strategy,type ForecastInput} from '@/lib/herd-intelligence';
+import {summarize,forecast,summarizeAccrued,type AccruedReference,type AnimalObservation,type Strategy,type ForecastInput} from '@/lib/herd-intelligence';
 type Ref={daily:number|null;records:number;heads:number;start:string;end:string};
 type Lot={id:string;name:string};
 type StrategyDraft={name:string;gmd:string;cost:string;laterGmd:string;laterCost:string;setup:string};
@@ -10,11 +10,11 @@ const br=(x:number|null)=>x===null?'—':x.toLocaleString('pt-BR',{style:'curren
 const fmt=(x:number|null,d=2)=>x===null?'—':x.toLocaleString('pt-BR',{maximumFractionDigits:d});
 const n=(x:string)=>x.trim()===''?NaN:Number(x);
 const positive=(x:number)=>Number.isFinite(x)&&x>0;
-export function HerdIntelligence({animals,lots,today,reference}:{animals:AnimalObservation[];lots:Lot[];today:string;reference:Ref|null}){
+export function HerdIntelligence({animals,lots,today,reference,accrued}:{animals:AnimalObservation[];lots:Lot[];today:string;reference:Ref|null;accrued:AccruedReference[]}){
  const allLots=[...lots.filter(l=>animals.some(a=>a.lotId===l.id)),...(animals.some(a=>!lots.some(l=>l.id===a.lotId))?[{id:'unassigned',name:'Sem lote identificado'}]:[])];
  const members=(id:string)=>animals.filter(a=>id==='unassigned'?!lots.some(l=>l.id===a.lotId):a.lotId===id);
  const [scope,setScope]=useState(allLots[0]?.id||''),[animalId,setAnimalId]=useState('');
- const selected=members(scope).filter(a=>!animalId||a.id===animalId),measured=summarize(selected);
+ const selected=members(scope).filter(a=>!animalId||a.id===animalId),measured=summarize(selected),recorded=summarizeAccrued(accrued.filter(r=>selected.some(a=>a.id===r.animalId)));
  const autoWeight=measured.weighed===measured.heads&&measured.weight!==null?measured.weight.toFixed(2):'';
  const autoGmd=measured.paired===measured.heads&&measured.gmd!==null?measured.gmd.toFixed(3):'';
  const [weight,setWeight]=useState(''),[price,setPrice]=useState(''),[future,setFuture]=useState(''),[mode,setMode]=useState<'kg'|'arroba'>('arroba'),[yieldPct,setYield]=useState('51'),[fee,setFee]=useState('0'),[freight,setFreight]=useState('0'),[capital,setCapital]=useState('0'),[fixed,setFixed]=useState('0'),[past,setPast]=useState(''),[cap,setCap]=useState(''),[horizon,setHorizon]=useState('200'),[changeDay,setChangeDay]=useState('60');
@@ -37,7 +37,8 @@ export function HerdIntelligence({animals,lots,today,reference}:{animals:AnimalO
  <section className="app-card"><h2>1. Seleção e dados reais</h2><div className="entry-form form-grid"><label>Lote<select value={scope} onChange={e=>reset(e.target.value)}>{allLots.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label><label>Animal<select value={animalId} onChange={e=>reset(scope,e.target.value)}><option value="">Todos do lote</option>{members(scope).map(a=><option key={a.id} value={a.id}>{a.label}</option>)}</select></label></div>
  <div className="stat-grid"><div className="stat"><span>Peso observado</span><strong>{fmt(measured.weight,1)} kg</strong><small>{measured.weighed}/{measured.heads} · {measured.oldest||'sem data'} a {measured.newest||'sem data'}</small></div><div className="stat"><span>GMD observado</span><strong>{fmt(measured.gmd,3)} kg/dia</strong><small>{measured.paired}/{measured.heads} pareados</small></div><div className="stat"><span>Compra média cadastrada</span><strong>{br(measured.purchase)}</strong><small>{measured.purchaseKnown}/{measured.heads} valores conhecidos</small></div></div>
  {measured.weighed!==measured.heads||measured.paired!==measured.heads?<p className="app-notice" role="status">Cobertura incompleta. Informe as premissas manualmente ou realize novas pesagens. Não extrapolamos automaticamente dados parciais.</p>:null}
- <details><summary>Ver pesagens e GMD de cada animal</summary>{selected.map(a=><div className="data-row" key={a.id}><Link href={'/animais/'+a.id}>{a.label}</Link><span>{fmt(a.weight,1)} kg · {a.weightDate||'sem data'}{!a.recent?' (sem peso recente)':''} · GMD {fmt(a.gmd,3)}</span></div>)}</details>
+ <h3>Custos acumulados registrados</h3><div className="stat-grid"><div className="stat"><span>Aquisição cadastrada (total)</span><strong>{br(recorded.purchase)}</strong></div><div className="stat"><span>Operação rateada conhecida (total)</span><strong>{br(recorded.operating)}</strong><small>{recorded.covered}/{recorded.heads} animais com referência do ciclo</small></div><div className="stat"><span>Subtotal conhecido por cabeça</span><strong>{br(recorded.subtotal)}</strong><small>{recorded.categories}/6 categorias no mínimo; não é custo definitivo</small></div></div><p className="section-note">Referência do período de entrada até hoje, somente quando o histórico e a classificação permitem rateio. Compras de insumo vinculadas e despesas da silagem são separadas do consumo. Dados faltantes não são zero. Confira os custos ainda não lançados e categorias ausentes. Históricos maiores que 365 dias ou consultas muito extensas exigem revisão manual.</p>{recorded.subtotal!==null&&<button type="button" onClick={()=>{setPast(recorded.subtotal!.toFixed(2));setConfirmed(false)}}>Usar subtotal conhecido como premissa (revisar)</button>}<Link className="text-link" href="/painel/custo-animal">Conferir conciliação e rateios</Link>
+ <details><summary>Ver pesagens e GMD de cada animal</summary>{selected.map(a=><div className="data-row" key={a.id}><Link href={'/animais/'+a.id}>{a.label}</Link><span>{fmt(a.weight,1)} kg · {a.weightDate||'sem data'}{!a.recent?' (sem peso recente)':''} · GMD {fmt(a.gmd,3)}<small>Compra: {br(a.purchase)} · operação conhecida: {br(accrued.find(r=>r.animalId===a.id)?.operating??null)}</small></span></div>)}</details>
  </section>
  <section className="app-card"><h2>2. Premissas editáveis</h2><div className="entry-form form-grid">
  {control('Peso usado na simulação (kg)',weight||autoWeight,setWeight)}
