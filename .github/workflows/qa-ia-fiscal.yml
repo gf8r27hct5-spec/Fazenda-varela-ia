@@ -1,0 +1,35 @@
+name: QA IA fiscal
+on:
+  push:
+    branches: [qa/ia-leitura-fiscal, desenvolvimento-v2-financeiro]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    name: Regressão da leitura fiscal sem credenciais
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: node scripts/receipt-smoke-regression.mjs
+  modelo-real:
+    name: Leitura de nota fictícia com modelo real
+    needs: offline
+    if: github.ref_protected && github.ref == 'refs/heads/desenvolvimento-v2-financeiro'
+    environment: "Homologação"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - name: Validar leitura real sem gravação no banco
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_RECEIPT_MODEL: ${{ vars.OPENAI_RECEIPT_MODEL }}
+        run: npm run test:receipt:integration
