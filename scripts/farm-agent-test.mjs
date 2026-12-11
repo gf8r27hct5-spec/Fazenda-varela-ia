@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {resolve,dirname} from 'node:path';
+import ts from 'typescript';
+const mods=new Map();
+function load(path){if(mods.has(path))return mods.get(path).exports;const mod={exports:{}};mods.set(path,mod);const js=ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','module','exports',js)(name=>{if(name==='@/lib/farm-alerts')return {getFarmAlerts:async()=>({alerts:[]})};if(name==='@/lib/supabase/server')return {};return load(name.startsWith('@/')?resolve('src',name.slice(2)+'.ts'):resolve(dirname(path),name+'.ts'));},mod,mod.exports);return mod.exports;}
+const {farmAgent,runFarmTool,verifyNumbers}=load(resolve('src/lib/farm-agent.ts'));
+process.env.OPENAI_API_KEY='synthetic-test-not-a-real-key';
+const farm='qa',today='2026-12-11',access=[];
+const data={transacoes:[{tipo:'despesa',valor:512,status:'pendente',data_competencia:'2026-12-05'},{tipo:'despesa',valor:200,status:'pago',data_competencia:'2026-11-05'}],centros_custo:[],lotes:[],animais:[]};
+const db={from(table){access.push(table);return {select(){return this},eq(k,v){assert.equal(k,'fazenda_id');assert.equal(v,farm);return this},order(){return this},range(){return Promise.resolve({data:data[table]||[],error:null})},limit(){return Promise.resolve({data:data[table]||[],error:null})}}}};
+const respond=(answer,mode)=>({output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({answer,mode})}]}]});
+const call=(name,args)=>({output:[{type:'function_call',name,arguments:JSON.stringify(args),call_id:'qa-call'}]});
+function mock(queue,inspect=()=>{}){return async(_url,opts)=>{const body=JSON.parse(opts.body);assert.equal(body.store,false);inspect(body);assert.ok(queue.length);return {ok:true,json:async()=>queue.shift()}}}
+const general=await farmAgent(db,farm,'Vale a pena produzir minha ração?',[],today,mock([respond('Vale comparar os ingredientes e o custo da ração pronta. Qual preço você paga hoje?','geral')]));
+assert.match(general.answer,/Vale comparar/);assert.equal(access.length,0);
+const args={animais:40,peso_kg:400,percentual_pv:0.5,preco_kg:2,dias:30};
+let context=false,toolResult=false;
+const follow=await farmAgent(db,farm,'Meio por cento.',[{role:'user',text:'40 animais de 400 kg, ração R$ 2/kg por 30 dias.'},{role:'assistant',text:'Qual percentual do peso vivo?'}],today,mock([call('simular_concentrado',args),respond('São 80 kg por dia no lote e R$ 4.800,00 no período.','simulacao')],body=>{context ||=body.input.some(x=>x.content==='Meio por cento.');toolResult ||=body.input.some(x=>x.type==='function_call_output'&&JSON.parse(x.output).custo_periodo===4800)}));
+assert.match(follow.answer,/4.800,00/);assert.ok(context&&toolResult);
+const actual=await farmAgent(db,farm,'E os gastos do mês?',[],today,mock([call('consultar_registros',{dominios:['financeiro'],inicio:null,fim:null}),respond('As despesas registradas são R$ 512,00.','registros')]));
+assert.match(actual.answer,/512,00/);assert.ok(access.includes('transacoes'));
+const repaired=await farmAgent(db,farm,'Quanto gastei?',[],today,mock([call('consultar_registros',{dominios:['financeiro'],inicio:null,fim:null}),respond('Você gastou R$ 999,00.','registros'),respond('Você registrou R$ 512,00 em despesas.','registros')]));
+assert.match(repaired.answer,/512,00/);
+assert.equal(verifyNumbers('R$ 1.234,56 e 0,5%',[{valor:1234.56,p:0.5}],''),true);
+assert.equal(verifyNumbers('R$ 999,00',[{valor:1234.56}],''),false);
+assert.ok((await runFarmTool(db,farm,'sql',{query:'delete'},today)).erro);
+assert.ok((await runFarmTool(db,farm,'simular_concentrado',{...args,animais:-1},today)).erro);
+assert.ok((await runFarmTool(db,farm,'consultar_registros',{dominios:['financeiro'],inicio:'2026-02-30',fim:null},today)).erro);
+assert.ok((await runFarmTool(db,farm,'calcular',{operacao:'dividir',a:1,b:0},today)).erro);
+assert.equal((await runFarmTool(db,farm,'calcular_mistura',{ingredientes:[{nome:'milho',kg:60,preco_kg:1.5},{nome:'soja',kg:40,preco_kg:4}]},today)).resultado.pricePerKg,2.5);
+console.log('FARM_AGENT_QA: PASS (general advice without DB, multi-turn context, real scoped facts, tools, numeric retry, validation and unauthorized tool rejection)');

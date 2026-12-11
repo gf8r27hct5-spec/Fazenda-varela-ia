@@ -1,0 +1,5 @@
+# IA conversacional V3 — candidato separado
+
+O objetivo é deixar de exigir perguntas pré-formatadas. A Responses API escolhe ferramentas de consulta e cálculo e recebe os resultados no contexto, com um limite de chamadas e tempo. As consultas diretas anteriores ficam para perguntas objetivas. O histórico é enviado com até 24 mensagens; a opção de lembrar no aparelho é voluntária, por conta/fazenda, sem sincronização entre dispositivos. Nova conversa remove a cópia local. Nenhum dado é gravado pela IA. Não se trata de memória de longo prazo em servidor nem conversa em tempo real; áudio mantém o fluxo anterior.
+
+Ferramentas: consulta por domínio, cenário de concentrado, mistura/custo, simulador de compra/venda e aritmética limitada. Valores reais exigem leitura da fazenda autenticada; cenários são hipóteses. A revisão numérica reduz erros, mas não garante a correta associação semântica de todos os números. Não há pesquisa de mercado online. O candidato deve passar por build, testes unitários, conversas reais em múltiplas rodadas e homologação física no iPhone antes de integrar/publicar. Não usar dados reais nos testes de IA automatizados.
