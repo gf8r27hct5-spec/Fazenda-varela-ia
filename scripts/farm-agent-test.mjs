@@ -68,3 +68,9 @@ const report=await runFarmTool(db,farm,'consultar_laudos_solo',{piquete:'Piquete
 console.log('FARM_AGENT_AGRONOMY_QA: PASS (arbitrary nutrition percentages, voice forms, shared calculation, soil units and scoped reports)');
 
 const cl=await runFarmTool(db,farm,'classificar_solo_mehlich',{p:12,k:11.75,argila:20,pMethod:'Mehlich 1',kMethod:'Mehlich 1'},today);assert.equal(cl.resultado.P,'media');assert.equal(cl.resultado.K,'baixa');assert.ok((await runFarmTool(db,farm,'classificar_solo_mehlich',{p:12,k:11.75,argila:20,pMethod:'Resina',kMethod:'Mehlich 1'},today)).erro);console.log('SOIL_AGENT_CLASS_QA: PASS');
+
+assert.equal(verifyNumbers('1. Ingredientes\n2. Mão de obra\nR$ 512,00',[{valor:512}],''),true);
+assert.equal(verifyNumbers('1. Ingredientes\nR$ 999,00',[{valor:512}],''),false);
+const mixedAdvice=await farmAgent(db,farm,'O que devo comparar ao fabricar ração?',[],today,mock([call('consultar_registros',{dominios:['financeiro'],inicio:null,fim:null}),respond('Compare custo dos ingredientes, moagem, mistura, perdas e a qualidade nutricional da ração pronta.','geral')]));assert.match(mixedAdvice.answer,/moagem/);
+const badGeneral=await farmAgent(db,farm,'Quanto gastei?',[],today,mock([call('consultar_registros',{dominios:['financeiro'],inicio:null,fim:null}),respond('Você gastou R$ 999,00.','geral'),respond('As despesas registradas são R$ 512,00.','registros')]));assert.match(badGeneral.answer,/512,00/);assert.ok(!badGeneral.answer.includes('999'));
+console.log('FARM_AGENT_GENERAL_QA: PASS (qualitative mode after tools, numbered formatting and numeric guard)');
