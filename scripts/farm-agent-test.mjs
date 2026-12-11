@@ -55,3 +55,14 @@ const pasture=await pastureFacts(db,farm,today);assert.equal(pasture.piquetes_at
 const pastureReply=await farmAgent(db,farm,'Qual piquete está mais tempo sem animal?',[],today,mock([call('consultar_piquetes',{}),respond('Piquete 1, com 38 dias de descanso registrado. Piquete 4 não tem histórico.','registros')]));
 assert.match(pastureReply.answer,/38 dias/);
 console.log('FARM_AGENT_PERCENT_PASTURE_QA: PASS (spoken percent correction, empty data, occupied, unknown history, longest known rest, scoped queries)');
+
+for(const p of [0.1,0.2,0.3,0.4,0.5,0.75,1,1.5,2]){assert.equal(explicitWeightPercent(String(p).replace('.',',')+'% do PV'),p);const r=await runFarmTool(db,farm,'simular_concentrado',{...args,percentual_pv:p},today);assert.ok(Math.abs(r.kg_lote_dia-160*p)<1e-8);assert.ok(Math.abs(r.custo_periodo-9600*p)<1e-8);}
+assert.equal(explicitWeightPercent('zero vírgula um por cento do PV'),0.1);
+assert.equal(explicitWeightPercent('zero vírgula dois por cento'),0.2);
+assert.equal(explicitWeightPercent('zero vírgula três por cento'),0.3);
+const calc=await runFarmTool(db,farm,'calcular_calagem',{ha:13,ctc:4,vAtual:20,vAlvo:50,prnt:80},today);assert.equal(calc.resultado.totalT,19.5);
+const soil=await runFarmTool(db,farm,'equivalencia_potassio',{ha:13,atual:5,alvo:10,unidade:'mg/dm3',profundidadeCm:20},today);assert.equal(soil.resultado.kKgHa,10);
+const missing=await runFarmTool(db,farm,'consultar_laudos_solo',{piquete:null},today);assert.equal(missing.laudos_encontrados,0);
+data.analises_solo=[{piquete_id:'p1',amostra:'QA-A',coleta:'2026-11-20',profundidade_inicio:0,profundidade_fim:20,cultura:'Mombaça',resultados:[{analyte:'k',unit:'mg/dm³',method:'Mehlich-1',value:5,status:'measured'}]}];
+const report=await runFarmTool(db,farm,'consultar_laudos_solo',{piquete:'Piquete 1'},today);assert.equal(report.laudos_encontrados,1);assert.equal(report.laudos[0].resultados[0].value,5);assert.equal((await runFarmTool(db,farm,'consultar_laudos_solo',{piquete:'Piquete 2'},today)).laudos_encontrados,0);
+console.log('FARM_AGENT_AGRONOMY_QA: PASS (arbitrary nutrition percentages, voice forms, shared calculation, soil units and scoped reports)');
