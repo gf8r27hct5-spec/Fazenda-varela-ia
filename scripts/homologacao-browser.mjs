@@ -33,7 +33,7 @@ try{
     await page.getByRole('link',{name:'Esqueci minha senha'}).click();await visible(page.getByRole('heading',{name:'Recupere seu acesso.'}));await layout(page);
    });
    await check(size.name+' rotas privadas sem sessão',async()=>{
-    for(const path of ['/painel','/painel/financeiro','/painel/custo-animal','/painel/simular-compra','/painel/notas','/painel/notas/historico','/painel/nutricao/diario','/painel/nutricao/comparar','/painel/nutricao/receitas','/painel/nutricao/fabricacao','/painel/nutricao/fabricacao/custeio'])await protectedPage(page,path);
+    for(const path of ['/painel','/painel/financeiro','/painel/custo-animal','/painel/simular-compra','/painel/inteligencia-pecuaria','/painel/notas','/painel/notas/historico','/painel/nutricao/diario','/painel/nutricao/comparar','/painel/nutricao/receitas','/painel/nutricao/fabricacao','/painel/nutricao/fabricacao/custeio'])await protectedPage(page,path);
     const res=await context.request.get(base+'/api/backup/exportar',{maxRedirects:0});assert.equal(res.status(),401);
    });
    if(authenticated){
@@ -113,6 +113,12 @@ try{
      await fill('Quantidade de cabeças','0');
      await visible(page.getByText('Preencha os preços e todos os campos com valores válidos para obter a projeção.',{exact:true}));
      assert.equal(await page.getByRole('heading',{name:'5. Resultado projetado'}).count(),0);
+    });
+    await check(size.name+' inteligência pecuária protegida e editável',async()=>{
+     await open(page,'/painel/inteligencia-pecuaria');await visible(page.getByRole('heading',{name:'Inteligência Pecuária',exact:true}));await visible(page.getByRole('heading',{name:'Plantel de corte · dados registrados'}));await layout(page);
+     const horizon=page.getByLabel('Horizonte máximo (dias, até 365)',{exact:true});
+     if(await horizon.count()){await horizon.fill('200');await page.getByLabel('Peso usado na simulação (kg)',{exact:true}).fill('350');await page.getByLabel('Preço da arroba hoje (R$)',{exact:true}).fill('345');
+      const current=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Manejo atual'})}).first();await current.getByLabel('GMD inicial (kg/dia)',{exact:true}).fill('1');await current.getByLabel('Custo evitável inicial (R$/cabeça/dia)',{exact:true}).fill('6');await visible(page.getByText('Melhor dia dentro do horizonte',{exact:true}));await visible(page.getByText('200 dias',{exact:true}));await layout(page);}
     });
     await check(size.name+' módulos principais',async()=>{
      for(const path of ['/painel/financeiro','/painel/rebanho','/painel/estoque','/painel/consumo-suplementos','/painel/silos','/painel/leite']){

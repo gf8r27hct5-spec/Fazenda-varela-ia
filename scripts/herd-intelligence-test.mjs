@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const source=await readFile(new URL('../src/lib/herd-intelligence.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {observations,summarize,forecast,accruedReference,summarizeAccrued}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const animal=(id,patch={})=>({id,status:'ativo',sistema:'corte',lote_id:'l',data_entrada:'2026-09-01',valor_compra:3000,...patch});
+const w=(animal_id,data_pesagem,peso_kg)=>({animal_id,data_pesagem,peso_kg});
+const obs=observations([animal('a'),animal('b'),animal('c'),animal('d',{sistema:'leite'}),animal('e',{status:'inativo'}),animal('f')],[w('a','2026-11-01',320),w('a','2026-12-01',350),w('b','2026-09-01',300),w('b','2026-10-01',340),w('c','2026-12-05',250),w('c','2026-12-05',260),w('f','2026-11-01',400),w('f','2026-12-01',385),w('a','2027-01-01',1000)],'2026-12-10');
+assert.equal(obs.length,4);assert.equal(obs[0].gmd,1);assert.equal(obs[1].gmd,null);assert.equal(obs[2].weight,null);assert.equal(obs[3].gmd,-.5);
+const summary=summarize(obs);assert.equal(summary.weighed,2);assert.equal(summary.paired,2);assert.equal(summary.gmd,.25);assert.equal(summary.purchase,3000);
+const base={heads:40,weight:350,priceNow:345,priceLater:345,mode:'arroba',yieldPct:51,saleFee:0,freight:0,capitalPct:0,fixedDaily:1,pastCost:3000,maxWeight:700,horizon:200,strategy:{gmd:1,cost:6,laterGmd:.3,laterCost:8,changeDay:60,setup:0}};
+const r=forecast(base);const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
+assert.equal(r.best.day,60);assert.equal(r.after.day,61);assert.equal(r.rows.length,201);assert.ok(r.checkpoints.some(x=>x.day===120));assert.ok(r.checkpoints.some(x=>x.day===200));close(r.best.incremental,343.8);close(r.maxDailyCost,11.73);close(r.minGmd,6/11.73);close(r.best.cycleMargin,r.best.net-3000-360-60);
+const constant=forecast({...base,strategy:{...base.strategy,laterGmd:1,laterCost:6}});assert.equal(constant.best.day,200);assert.equal(constant.after,null);
+const negative=forecast({...base,strategy:{...base.strategy,gmd:0,laterGmd:0}});assert.equal(negative.best.day,0);assert.equal(negative.loss.day,1);
+assert.equal(forecast({...base,maxWeight:370}).rows.at(-1).day,20);
+assert.equal(forecast({...base,pastCost:null}).best.cycleMargin,null);
+assert.equal(forecast({...base,horizon:210}).checkpoints.at(-1).day,210);
+assert.equal(forecast({...base,priceLater:300}).rows[0].net,r.nowNet);
+assert.equal(forecast({...base,capitalPct:10}).opportunityDay,r.nowNet*.1/365);
+for(const patch of [{horizon:366},{heads:0},{priceNow:0},{maxWeight:300},{yieldPct:101},{saleFee:100},{fixedDaily:-1}])assert.equal(forecast({...base,...patch}),null);
+console.log('HERD_INTELLIGENCE_QA: PASS (observed coverage, negative GMD, editable scenarios, 200+ days, economic peak, constraints)');
+
+const known=accruedReference(animal('a'),{animalId:'a',amounts:{suplemento:12000,mao_obra:8000},start:'2026-09-01',end:'2026-12-10',historicalFrom:'2026-09-01T03:00:00Z',review:false},'2026-12-10');
+assert.equal(known.operating,200);assert.equal(known.categories,2);
+assert.equal(summarizeAccrued([known]).subtotal,3200);
+const missing=accruedReference(animal('b'),undefined,'2026-12-10');
+assert.equal(missing.operating,null);assert.equal(summarizeAccrued([known,missing]).subtotal,null);
+assert.equal(accruedReference(animal('a'),{animalId:'a',amounts:{suplemento:12000},start:'2026-09-02',end:'2026-12-10',historicalFrom:'2026-09-01T03:00:00Z',review:false},'2026-12-10').operating,null);
+console.log('ACCRUED_REFERENCE_QA: PASS (exact cycle, categories, missing coverage never zero)');
+
+assert.equal(forecast({...base,pastCost:10000}).currentLoss,true);
+assert.equal(forecast({...base,pastCost:null}).currentLoss,false);
