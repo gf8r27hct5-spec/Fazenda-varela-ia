@@ -26,3 +26,6 @@ A tentativa de rede pode ser repetida pelo próprio Chromium após perda de resp
 
 ### Integração do endpoint com SQL real em QA
 Teste executa o handler Next.js real e a função SQL real em PostgreSQL descartável via adaptador psql; sessão simulada, sem credenciais Supabase. Exercita flag desabilitada, CSRF, usuário divergente, validação do corpo, reenvio, conflitos e confirmação malformada. A rota limita o corpo por bytes durante leitura e aceita somente confirmações/revisões reconhecidas. Não é teste do PostgREST/autenticação real, nem homologação em iPhone. Produção permanece desabilitada.
+
+### Leite offline — primeira fase
+Registro local do total diário do tanque, preço opcional, UUID por operação, data local, validação de litros e centavos, um total por dia por cópia. Preserva registros durante atualização e impede exclusão da cópia enquanto houver pendências de leite. Sem transmissão nem alteração de receita/produção oficial nesta fase. O teste de reabertura após reconexão agora verifica que /painel retorna ao painel online e reabre explicitamente /offline-fazenda.html para conferir as pendências. Isso mantém o comportamento correto, sem forçar a página offline quando a rede retorna.
