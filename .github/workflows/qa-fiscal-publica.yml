@@ -75,3 +75,8 @@ jobs:
           persist-credentials: false
       - run: psql --version
       - run: python3 scripts/qa-stock-concurrency.py
+      - name: Testar sincronização offline em banco descartável separado
+        run: |
+          createdb fazenda_offline_qa
+          psql -v ON_ERROR_STOP=1 -d fazenda_offline_qa -f scripts/sql/qa-sync-pesagem-offline.sql
+          dropdb fazenda_offline_qa

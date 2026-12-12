@@ -11,3 +11,6 @@ Pesagens individuais de corte ficam na mesma cópia cifrada, com UUID, data, pes
 
 ## QA de desconexão
 O teste desativa a rede do Chromium e derruba as conexões HTTP no servidor de teste, inclusive requisições do service worker. O fallback também trata indisponibilidade 502/503/504, sem reutilizar páginas autenticadas em cache. Exclusão local usa compare-and-swap atômico para não remover pendências de outra aba.
+
+## Fase 3 — protótipo de sincronização no servidor
+RPC transacional e recibo privado por fazenda/operação. Reenvio do mesmo conteúdo confirma sem criar outra pesagem; alteração de conteúdo, registro removido/editado, mudança de lote, animal inativo ou outra pesagem no mesmo dia retornam conflito. Operação histórica não substitui peso mais recente. Teste em PostgreSQL descartável, sem migração aplicada. Próximo: concorrência real com duas conexões, API autenticada, fila local e revisão de conflitos; validar interação com os lançamentos online existentes e não prometer deduplicação universal antes disso.
