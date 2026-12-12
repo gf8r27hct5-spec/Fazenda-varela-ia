@@ -8,3 +8,6 @@ Branch isolada. Sem alterações no banco ou publicação de produção.
 
 ## Fase 2 — rascunhos de pesagens
 Pesagens individuais de corte ficam na mesma cópia cifrada, com UUID, data, peso e observação. Atualização preserva pendências; compare-and-swap protege de sobrescrita concorrente; exclusão bloqueada enquanto houver rascunhos. Nenhum envio ao Supabase nesta fase. Próxima fase implementará RPC transacional, validação de titularidade, histórico idempotente e reconciliação de conflitos, sem sobrescrever pesagens existentes.
+
+## QA de desconexão
+O teste desativa a rede do Chromium e derruba as conexões HTTP no servidor de teste, inclusive requisições do service worker. O fallback também trata indisponibilidade 502/503/504, sem reutilizar páginas autenticadas em cache. Exclusão local usa compare-and-swap atômico para não remover pendências de outra aba.
