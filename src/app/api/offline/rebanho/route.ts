@@ -1,0 +1,31 @@
+import {NextRequest,NextResponse} from 'next/server';
+import {createClient} from '@/lib/supabase/server';
+import {sameBrowserOrigin} from '@/lib/same-browser-origin';
+export const dynamic='force-dynamic';
+const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
+export async function POST(req:NextRequest){
+ try{
+ if(!sameBrowserOrigin(req))return reply({error:'Origem inválida.'},403);
+ const db=await createClient(),{data:{user},error:authError}=await db.auth.getUser();
+ if(authError||!user)return reply({error:'Entre novamente para atualizar a cópia.'},401);
+ const {data:farm,error}=await db.from('fazendas').select('id,nome,proprietario_id').eq('proprietario_id',user.id).order('criado_em').limit(1).maybeSingle();
+ if(error||!farm)return reply({error:'Fazenda indisponível.'},403);
+ // Keyset pagination avoids the default 1000 row cap. Never claim a truncated snapshot is complete.
+ const animals:object[]=[],lots:object[]=[];
+ for(const table of ['animais','lotes'] as const){
+   let cursor:string|null=null;const rows=table==='animais'?animals:lots;
+   for(let page=0;page<101;page++){
+     const fields=table==='animais'?'id,identificacao,nome,lote_id,sistema,status,peso_atual':'id,nome,sistema';
+     let q=db.from(table).select(fields).eq('fazenda_id',farm.id).order('id').limit(500);
+     if(cursor)q=q.gt('id',cursor);
+     const result=await q;if(result.error||!result.data)return reply({error:'Cópia incompleta. Tente novamente.'},503);
+     const batch=result.data as unknown as {id:string}[];
+     rows.push(...batch);
+     if(batch.length<500)break;
+     cursor=batch[batch.length-1].id;
+     if(page===100)return reply({error:'Limite de cópia local excedido.'},413);
+   }
+ }
+ return reply({version:1,owner:user.id,farm:{id:farm.id,nome:farm.nome},downloadedAt:new Date().toISOString(),animals,lots});
+ }catch{return reply({error:'Não foi possível atualizar a cópia.'},503);}
+}
