@@ -32,3 +32,6 @@ Registro local do total diário do tanque, preço opcional, UUID por operação,
 
 ### Financeiro offline — rascunhos de despesas
 Cópia inclui centros de custo da fazenda, filtrados no seletor por ativo. Despesas locais com valor em centavos, competência, categoria, centro, fornecedor, situação pago/a pagar, vencimento, pagamento e classificação de custo da venda. Um UUID por rascunho, validação, detecção local de conteúdo idêntico, proteção contra exclusão e preservação na atualização. Totais locais separados, sem inserir transações, alterar DRE, contas a pagar, estoque ou caixa. Próxima fase: sincronização transacional de leite e despesas, validação de centros e reconciliação financeira. Valores de teste são fictícios.
+
+### Ajuste de calendário e feedback
+Testes de pesagem/sincronização/revisão passaram no Chromium e integração SQL. Leite falhou na espera de gravação; o novo commit usa data ISO composta explicitamente com formatToParts, inicializa a data da fazenda, limita produção a hoje e mostra erros específicos junto aos campos. O teste usa ontem em Belém, confere os campos antes de gravar e registra diagnóstico sintético em caso de falha. Causa exata da falha anterior ainda não comprovada; homologação nova necessária. Despesas seguem locais e agora também exibem feedback junto ao formulário.
