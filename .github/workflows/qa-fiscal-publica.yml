@@ -79,4 +79,5 @@ jobs:
         run: |
           createdb fazenda_offline_qa
           psql -v ON_ERROR_STOP=1 -d fazenda_offline_qa -f scripts/sql/qa-sync-pesagem-offline.sql
+          PGDATABASE=fazenda_offline_qa python3 scripts/qa-offline-sync-concurrency.py
           dropdb fazenda_offline_qa

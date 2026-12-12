@@ -14,3 +14,6 @@ O teste desativa a rede do Chromium e derruba as conexões HTTP no servidor de t
 
 ## Fase 3 — protótipo de sincronização no servidor
 RPC transacional e recibo privado por fazenda/operação. Reenvio do mesmo conteúdo confirma sem criar outra pesagem; alteração de conteúdo, registro removido/editado, mudança de lote, animal inativo ou outra pesagem no mesmo dia retornam conflito. Operação histórica não substitui peso mais recente. Teste em PostgreSQL descartável, sem migração aplicada. Próximo: concorrência real com duas conexões, API autenticada, fila local e revisão de conflitos; validar interação com os lançamentos online existentes e não prometer deduplicação universal antes disso.
+
+### Concorrência e permissões
+A regressão consulta privilégios por nome sob o administrador e verifica a negação real de SELECT sob authenticated; não concede USAGE nem acesso à tabela privada para facilitar o teste. Duas conexões PostgreSQL simultâneas testam o mesmo UUID e UUIDs distintos para o mesmo animal/data, incluindo preservação de peso mais recente. Não garante exclusividade com caminhos online legados que não adotam o mesmo bloqueio.
