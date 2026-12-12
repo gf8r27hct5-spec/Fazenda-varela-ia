@@ -23,7 +23,8 @@ const sources={
  'next/link':"module.exports={default:function Link(props){return require('react').createElement('a',{href:props.href},props.children)}}",
  '@/app/painel/solo/actions':"exports.recordSoil=()=>{throw Error('Unexpected write in QA')}"
 };
-const css=readFileSync(new URL('../src/app/globals.css',import.meta.url),'utf8');
+// Keep all application layout rules, but omit external font imports in this offline fixture.
+const css=readFileSync(new URL('../src/app/globals.css',import.meta.url),'utf8').replace(/^\s*@import\s+[^;]+;[^\n]*\n/gm,'');
 const browser=await chromium.launch({headless:true});let current='',detail='';
 const visible=async locator=>locator.first().waitFor({state:'visible',timeout:5000});
 const stage=x=>{detail=x;};
@@ -33,7 +34,7 @@ try{
   const page=await browser.newPage({viewport:{width:size.width,height:size.height},locale:'pt-BR'});const errors=[];page.on('pageerror',e=>errors.push(e.message));
   try{
    await page.route('**/*',async route=>{if(route.request().url()==='http://127.0.0.1:3000/qa-isolated'){await route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main class="app-main" id="root"></main></body></html>'})}else await route.abort()});
-   async function mount(mode){await page.goto('http://127.0.0.1:3000/qa-isolated');await page.addStyleTag({content:css});await page.evaluate(({sources,mode})=>{const cache={};function load(name){if(cache[name])return cache[name].exports;if(!Object.hasOwn(sources,name))throw Error('Unknown module '+name);const mod={exports:{}};cache[name]=mod;new Function('require','module','exports','process',sources[name])(load,mod,mod.exports,{env:{NODE_ENV:'production'}});return mod.exports;}const React=load('react'),root=load('react-dom/client').createRoot(document.getElementById('root'));root.render(mode==='agronomy'?React.createElement(load('@/components/agronomy-calculator').AgronomyCalculator,{reports:[]}):React.createElement(load('@/components/soil-import').SoilImport,{areas:[{id:'qa',nome:'Área fictícia'}]}));},{sources,mode});}
+   async function mount(mode){await page.goto('http://127.0.0.1:3000/qa-isolated');await page.evaluate(css=>{const style=document.createElement('style');style.textContent=css;document.head.appendChild(style);},css);await page.evaluate(({sources,mode})=>{const cache={};function load(name){if(cache[name])return cache[name].exports;if(!Object.hasOwn(sources,name))throw Error('Unknown module '+name);const mod={exports:{}};cache[name]=mod;new Function('require','module','exports','process',sources[name])(load,mod,mod.exports,{env:{NODE_ENV:'production'}});return mod.exports;}const React=load('react'),root=load('react-dom/client').createRoot(document.getElementById('root'));root.render(mode==='agronomy'?React.createElement(load('@/components/agronomy-calculator').AgronomyCalculator,{reports:[]}):React.createElement(load('@/components/soil-import').SoilImport,{areas:[{id:'qa',nome:'Área fictícia'}]}));},{sources,mode});}
    current=size.name+' adubação';detail='montagem';await mount('agronomy');await visible(page.getByRole('heading',{name:'Calculadora agronômica',exact:true}));await verifyAgronomyUI(page,{visible,layout,stage});console.log('AGRONOMY_UI_QA PASS '+current);
    current=size.name+' laudo';detail='montagem';await mount('soil');await verifySoilImportUI(page,{visible,layout,stage});assert.deepEqual(errors,[]);console.log('AGRONOMY_UI_QA PASS '+current);
   }finally{await page.close()}
