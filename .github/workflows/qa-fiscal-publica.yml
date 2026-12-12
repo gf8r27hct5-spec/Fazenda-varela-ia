@@ -1,7 +1,7 @@
 name: QA fiscal sem credenciais
 on:
   push:
-    branches: [desenvolvimento-v2-financeiro, qa/simulador-compra-gado, qa/inteligencia-pecuaria, qa/assistente-voz-final, qa/semana-operacional-final, desenvolvimento/ia-conversacional-v3, qa/calculadoras-agronomicas, qa/ia-laudos-confiabilidade, qa/release-agricola, qa/release-agricola-ctc]
+    branches: [desenvolvimento-v2-financeiro, qa/simulador-compra-gado, qa/inteligencia-pecuaria, qa/assistente-voz-final, qa/semana-operacional-final, desenvolvimento/ia-conversacional-v3, qa/calculadoras-agronomicas, qa/ia-laudos-confiabilidade, qa/release-agricola, qa/release-agricola-ctc, qa/release-agricola-browser]
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,6 +36,10 @@ jobs:
         env:
           QA_BROWSER_PACKAGE_JSON: ${{ runner.temp }}/qa-browser/package.json
         run: node scripts/fiscal-xml-browser-test.mjs
+      - name: Testar componentes agrícolas em navegador isolado
+        env:
+          QA_BROWSER_PACKAGE_JSON: ${{ runner.temp }}/qa-browser/package.json
+        run: node scripts/agronomy-ui-browser-test.mjs
 
   concurrency-stock:
     name: Concorrência de estoque em PostgreSQL descartável
