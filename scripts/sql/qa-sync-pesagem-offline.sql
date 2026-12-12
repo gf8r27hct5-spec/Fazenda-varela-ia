@@ -30,7 +30,7 @@ begin
  begin execute 'select count(*) from private.pesagens_offline_recibos';raise exception 'ledger exposed';exception when insufficient_privilege then null;end;
 end$$;
 reset role;
-do $begin
+do $$begin
  if exists(select 1 from unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p(priv) where has_table_privilege('authenticated','private.pesagens_offline_recibos',p.priv) or has_table_privilege('anon','private.pesagens_offline_recibos',p.priv)) then raise exception 'ledger grant exposed';end if;
  if (select count(*) from public.pesagens)<>2 or (select count(*) from private.pesagens_offline_recibos)<>2 then raise exception 'wrong row count';end if;
  if (select peso_atual from public.animais where id='30000000-0000-4000-8000-000000000001')<>423.25 then raise exception 'retroactive weight overwritten';end if;
