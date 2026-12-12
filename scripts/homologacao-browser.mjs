@@ -181,11 +181,11 @@ try{
      await fill('PRNT (%)','0');assert.equal(await page.getByText('1,5 t/ha · 19,5 t na área',{exact:true}).count(),0);await fill('PRNT (%)','80');
      await fill('K atual (mg/dm³)','5');await fill('K alvo (mg/dm³)','10');await visible(page.getByText(/5 mg\/dm³ de diferença = 12,05 kg de K₂O\/ha equivalentes/));
      const individual=page.locator('#adubo-individual');await visible(individual);
-     await fill('Meta do nutriente (kg/ha)','90',individual);await fill('Preço por saco (R$; opcional)','150',individual);
+     await fill('Meta do nutriente (kg/ha)','90',individual);stage('campo preço por saco, identificador estável');const priceField=individual.getByTestId('adubo-preco-saco');assert.equal(await priceField.count(),1);await visible(priceField);await priceField.fill('150');assert.equal(await priceField.inputValue(),'150');
      const metric=async(label,expected)=>{const stat=individual.locator('.stat').filter({has:page.getByText(label,{exact:true})});await visible(stat.getByText(expected,{exact:true}));};
      stage('ureia: 200 kg/ha, 2600 kg, 52 sacos, R$ 7800');await metric('Produto por hectare','200 kg');await metric('Produto na área','2.600 kg');await metric('Sacos a comprar','52');await metric('Primeira aplicação','1.560 kg');await metric('Segunda aplicação','1.040 kg');
      assert.match(await individual.locator('.stat').filter({has:page.getByText('Custo da compra',{exact:true})}).innerText(),/7\.800,00/);
-     await fill('Preço por saco (R$; opcional)','',individual);await metric('Custo da compra','Não informado');
+     await priceField.fill('');assert.equal(await priceField.inputValue(),'');await metric('Custo da compra','Não informado');
      await individual.getByLabel('Produto',{exact:true}).selectOption('kcl');await fill('Meta do nutriente (kg/ha)','100',individual);await fill('Nutriente já fornecido (kg/ha)','40',individual);await metric('Produto por hectare','100 kg');await metric('Produto na área','1.300 kg');
      await fill('N alvo (kg/ha)','100');await fill('P₂O₅ alvo (kg/ha)','60');await fill('K₂O alvo (kg/ha)','100');await fill('NPK dose (kg/ha)','200');await fill('NPK N (%)','4');await fill('NPK P₂O₅ (%)','30');await fill('NPK K₂O (%)','10');await fill('Ureia N (%)','46');
      await visible(page.getByText('Ureia: 200 kg/ha · 2.600 kg total',{exact:true}));await visible(page.getByText('Fonte fosfatada sem N/K: 0 kg/ha · 0 kg total',{exact:true}));await visible(calculator.getByText(/Custo de consumo total: Incompleto/));await layout(page);
