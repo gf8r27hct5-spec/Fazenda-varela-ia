@@ -5,3 +5,6 @@ Branch isolada. Sem alterações no banco ou publicação de produção.
 - Service worker armazena apenas shell público e volta a ele se navegação de painel/lote falhar por rede. Não intercepta POST ou API, não armazena páginas autenticadas.
 - Fase 2: fila durável de pesagens com UUID idempotente por fazenda, validação servidor, confirmação e testes de reenvio após perda de resposta. Depois leite/despesas/manejo. Estoque, estornos e exclusões exigem controle de concorrência.
 - QA Chromium usa servidor fictício e dados sintéticos; validar endpoint autenticado, iOS Safari/PWA e Android antes da liberação. Não afirmar sincronização de escritas até existir e ser homologada.
+
+## Fase 2 — rascunhos de pesagens
+Pesagens individuais de corte ficam na mesma cópia cifrada, com UUID, data, peso e observação. Atualização preserva pendências; compare-and-swap protege de sobrescrita concorrente; exclusão bloqueada enquanto houver rascunhos. Nenhum envio ao Supabase nesta fase. Próxima fase implementará RPC transacional, validação de titularidade, histórico idempotente e reconciliação de conflitos, sem sobrescrever pesagens existentes.
