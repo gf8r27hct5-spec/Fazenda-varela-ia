@@ -1,0 +1,27 @@
+import {NextRequest,NextResponse} from 'next/server';
+import {createClient} from '@/lib/supabase/server';
+import {sameBrowserOrigin} from '@/lib/same-browser-origin';
+export const dynamic='force-dynamic';
+const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
+const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const day=(v:unknown):v is string=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+export async function POST(req:NextRequest){
+ try{
+  if(!sameBrowserOrigin(req))return reply({error:'Origem inválida.'},403);
+  // Keep disabled until the SQL migration and integrated QA are approved.
+  if(process.env.OFFLINE_WEIGHING_SYNC_ENABLED!=='true')return reply({error:'Sincronização ainda não habilitada.'},503);
+  if(Number(req.headers.get('content-length')||0)>8192)return reply({error:'Dados excedem o limite.'},413);
+  const db=await createClient(),{data:{user},error:authError}=await db.auth.getUser();
+  if(authError||!user)return reply({error:'Entre novamente.'},401);
+  const text=await req.text();if(text.length>8192)return reply({error:'Dados excedem o limite.'},413);
+  let raw:unknown;try{raw=JSON.parse(text);}catch{return reply({error:'Dados inválidos.'},400);}
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return reply({error:'Dados inválidos.'},400);
+  const p=raw as Record<string,unknown>;
+  if(!uuid(p.owner)||p.owner!==user.id||!uuid(p.farm))return reply({error:'Conta ou fazenda diferente.'},403);
+  if(!uuid(p.id)||!uuid(p.animal_id)||!(p.lote_id===null||uuid(p.lote_id))||!day(p.data_pesagem)||typeof p.peso_kg!=='number'||!Number.isFinite(p.peso_kg)||p.peso_kg<0.01||p.peso_kg>3000||Math.abs(p.peso_kg*100-Math.round(p.peso_kg*100))>1e-7||typeof p.observacoes!=='string'||p.observacoes.length>500)return reply({error:'Dados inválidos.'},400);
+  const {data,error}=await db.rpc('sincronizar_pesagem_offline',{p_fazenda:p.farm,p_operacao:p.id,p_animal:p.animal_id,p_lote:p.lote_id,p_data:p.data_pesagem,p_peso:p.peso_kg,p_observacoes:p.observacoes});
+  if(error){if(error.code==='42501')return reply({error:'Acesso negado.'},403);if(error.code==='22023')return reply({status:'conflito',motivo:'dados_invalidos',id:p.id});return reply({error:'Não confirmado. Tente novamente.'},503);}
+  if(!data||data.id!==p.id||!['confirmado','conflito'].includes(data.status))return reply({error:'Não confirmado.'},503);
+  return reply(data);
+ }catch{return reply({error:'Não confirmado. Tente novamente.'},503);}
+}

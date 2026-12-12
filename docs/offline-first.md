@@ -17,3 +17,6 @@ RPC transacional e recibo privado por fazenda/operação. Reenvio do mesmo conte
 
 ### Concorrência e permissões
 A regressão consulta privilégios por nome sob o administrador e verifica a negação real de SELECT sob authenticated; não concede USAGE nem acesso à tabela privada para facilitar o teste. Duas conexões PostgreSQL simultâneas testam o mesmo UUID e UUIDs distintos para o mesmo animal/data, incluindo preservação de peso mais recente. Não garante exclusividade com caminhos online legados que não adotam o mesmo bloqueio.
+
+### Integração web da sincronização
+Endpoint autenticado POST /api/offline/pesagens com mesma origem, usuário da cópia conferido, validação de UUID/data/peso/observação e RPC protegida. Desativado por padrão (OFFLINE_WEIGHING_SYNC_ENABLED) até aprovar a migração. Envio manual e opção automática por reconexão enquanto a cópia está desbloqueada. Confirmação exata do UUID antes de remover pendência; queda de rede preserva dados; conflitos permanecem cifrados. Lote original é capturado no registro; rascunhos legados sem lote exigem revisão, nunca inferência. Teste do navegador usa endpoint simulado, não Supabase real. Ainda falta tela para resolver conflitos, teste integrado com RPC real e compatibilidade com escritas online legadas.
