@@ -11,11 +11,11 @@ export async function POST(req:NextRequest){
  const {data:farm,error}=await db.from('fazendas').select('id,nome,proprietario_id').eq('proprietario_id',user.id).order('criado_em').limit(1).maybeSingle();
  if(error||!farm)return reply({error:'Fazenda indisponível.'},403);
  // Keyset pagination avoids the default 1000 row cap. Never claim a truncated snapshot is complete.
- const animals:object[]=[],lots:object[]=[];
- for(const table of ['animais','lotes'] as const){
-   let cursor:string|null=null;const rows=table==='animais'?animals:lots;
+ const animals:object[]=[],lots:object[]=[],centers:object[]=[];
+ for(const table of ['animais','lotes','centros_custo'] as const){
+   let cursor:string|null=null;const rows=table==='animais'?animals:table==='lotes'?lots:centers;
    for(let page=0;page<101;page++){
-     const fields=table==='animais'?'id,identificacao,nome,lote_id,sistema,status,peso_atual':'id,nome,sistema';
+     const fields=table==='animais'?'id,identificacao,nome,lote_id,sistema,status,peso_atual':table==='lotes'?'id,nome,sistema':'id,nome,ativo';
      let q=db.from(table).select(fields).eq('fazenda_id',farm.id).order('id').limit(500);
      if(cursor)q=q.gt('id',cursor);
      const result=await q;if(result.error||!result.data)return reply({error:'Cópia incompleta. Tente novamente.'},503);
@@ -26,6 +26,6 @@ export async function POST(req:NextRequest){
      if(page===100)return reply({error:'Limite de cópia local excedido.'},413);
    }
  }
- return reply({version:1,owner:user.id,farm:{id:farm.id,nome:farm.nome},downloadedAt:new Date().toISOString(),animals,lots});
+ return reply({version:1,owner:user.id,farm:{id:farm.id,nome:farm.nome},downloadedAt:new Date().toISOString(),animals,lots,centers});
  }catch{return reply({error:'Não foi possível atualizar a cópia.'},503);}
 }

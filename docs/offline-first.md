@@ -29,3 +29,6 @@ Teste executa o handler Next.js real e a função SQL real em PostgreSQL descart
 
 ### Leite offline — primeira fase
 Registro local do total diário do tanque, preço opcional, UUID por operação, data local, validação de litros e centavos, um total por dia por cópia. Preserva registros durante atualização e impede exclusão da cópia enquanto houver pendências de leite. Sem transmissão nem alteração de receita/produção oficial nesta fase. O teste de reabertura após reconexão agora verifica que /painel retorna ao painel online e reabre explicitamente /offline-fazenda.html para conferir as pendências. Isso mantém o comportamento correto, sem forçar a página offline quando a rede retorna.
+
+### Financeiro offline — rascunhos de despesas
+Cópia inclui centros de custo da fazenda, filtrados no seletor por ativo. Despesas locais com valor em centavos, competência, categoria, centro, fornecedor, situação pago/a pagar, vencimento, pagamento e classificação de custo da venda. Um UUID por rascunho, validação, detecção local de conteúdo idêntico, proteção contra exclusão e preservação na atualização. Totais locais separados, sem inserir transações, alterar DRE, contas a pagar, estoque ou caixa. Próxima fase: sincronização transacional de leite e despesas, validação de centros e reconciliação financeira. Valores de teste são fictícios.
