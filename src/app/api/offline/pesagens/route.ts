@@ -13,7 +13,10 @@ export async function POST(req:NextRequest){
   if(Number(req.headers.get('content-length')||0)>8192)return reply({error:'Dados excedem o limite.'},413);
   const db=await createClient(),{data:{user},error:authError}=await db.auth.getUser();
   if(authError||!user)return reply({error:'Entre novamente.'},401);
-  const text=await req.text();if(text.length>8192)return reply({error:'Dados excedem o limite.'},413);
+  // Bound the actual streamed body, including requests without Content-Length.
+  const reader=req.body?.getReader();if(!reader)return reply({error:'Dados inválidos.'},400);
+  const decoder=new TextDecoder('utf-8',{fatal:true});let text='',bytes=0;
+  try{while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>8192){await reader.cancel();return reply({error:'Dados excedem o limite.'},413);}text+=decoder.decode(value,{stream:true});}text+=decoder.decode();}catch{return reply({error:'Dados inválidos.'},400);}finally{reader.releaseLock();}
   let raw:unknown;try{raw=JSON.parse(text);}catch{return reply({error:'Dados inválidos.'},400);}
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return reply({error:'Dados inválidos.'},400);
   const p=raw as Record<string,unknown>;
@@ -22,6 +25,11 @@ export async function POST(req:NextRequest){
   const {data,error}=await db.rpc('sincronizar_pesagem_offline',{p_fazenda:p.farm,p_operacao:p.id,p_animal:p.animal_id,p_lote:p.lote_id,p_data:p.data_pesagem,p_peso:p.peso_kg,p_observacoes:p.observacoes});
   if(error){if(error.code==='42501')return reply({error:'Acesso negado.'},403);if(error.code==='22023')return reply({status:'conflito',motivo:'dados_invalidos',id:p.id});return reply({error:'Não confirmado. Tente novamente.'},503);}
   if(!data||data.id!==p.id||!['confirmado','conflito'].includes(data.status))return reply({error:'Não confirmado.'},503);
-  return reply(data);
+  if(data.status==='confirmado'){
+    if(typeof data.reenvio!=='boolean')return reply({error:'Não confirmado.'},503);
+    return reply({id:p.id,status:'confirmado',reenvio:data.reenvio});
+  }
+  if(!['identificador_reutilizado','registro_alterado_ou_excluido','animal_ou_lote_alterado','pesagem_na_data'].includes(data.motivo))return reply({error:'Não confirmado.'},503);
+  return reply({id:p.id,status:'conflito',motivo:data.motivo});
  }catch{return reply({error:'Não confirmado. Tente novamente.'},503);}
 }

@@ -23,3 +23,6 @@ Endpoint autenticado POST /api/offline/pesagens com mesma origem, usuário da c�
 
 ### Revisão explícita de conflitos
 A tentativa de rede pode ser repetida pelo próprio Chromium após perda de resposta; o teste verifica UUID e conteúdo estáveis, uma única operação efetiva, e não um número fixo de requisições. Interface permite encerrar somente pendência conflitante/legada após conferência e digitação de ENCERRAR, mantendo histórico local cifrado. Não altera nem recria registro no servidor. Histórico preservado durante atualização da cópia. A exclusão explícita da cópia apaga também esse histórico. Próximas validações: API real e iOS/Android, migração revisada e regras para pesagens online concorrentes.
+
+### Integração do endpoint com SQL real em QA
+Teste executa o handler Next.js real e a função SQL real em PostgreSQL descartável via adaptador psql; sessão simulada, sem credenciais Supabase. Exercita flag desabilitada, CSRF, usuário divergente, validação do corpo, reenvio, conflitos e confirmação malformada. A rota limita o corpo por bytes durante leitura e aceita somente confirmações/revisões reconhecidas. Não é teste do PostgREST/autenticação real, nem homologação em iPhone. Produção permanece desabilitada.

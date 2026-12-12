@@ -49,7 +49,7 @@ jobs:
   concurrency-stock:
     name: Concorrência de estoque em PostgreSQL descartável
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     services:
       postgres:
         image: postgres:16
@@ -81,3 +81,9 @@ jobs:
           psql -v ON_ERROR_STOP=1 -d fazenda_offline_qa -f scripts/sql/qa-sync-pesagem-offline.sql
           PGDATABASE=fazenda_offline_qa python3 scripts/qa-offline-sync-concurrency.py
           dropdb fazenda_offline_qa
+      - name: Integrar rota real com PostgreSQL descartável
+        run: |
+          npm ci
+          createdb fazenda_offline_api_qa
+          PGDATABASE=fazenda_offline_api_qa node scripts/offline-sync-api-sql-test.mjs
+          dropdb fazenda_offline_api_qa
