@@ -65,6 +65,15 @@ try:
     ack = json.loads(replay)
     assert ack["status"] == "confirmado" and ack["reenvio"] is True, ack
     assert signature(TARGET) == before, "replay changed recovered data"
+    # The simulated blocked sale was subsequently cancelled. A recovered
+    # draft must not become executable again after disaster recovery.
+    draft = json.loads(sql(TARGET,"select to_jsonb(r) from public.registros_ia r where estado='cancelado' and resultado->>'tipo'='venda' limit 1"))
+    assert draft["confirmado"] is False and draft["operacao_id"] is None
+    denied = subprocess.run(["psql","-XqAt","-v","ON_ERROR_STOP=1","-d",TARGET,"-c",
+        f"begin; set local role authenticated; select set_config('request.jwt.claim.sub',{literal(draft['usuario_id'])},true); select public.finalizar_registro_ia({literal(draft['id'])},'confirmar',{literal(json.dumps(draft['resultado']))}::jsonb); commit;"],
+        capture_output=True,text=True,timeout=20)
+    assert denied.returncode != 0 and "Rascunho expirado ou já finalizado" in denied.stderr
+    assert signature(TARGET) == before, "cancelled AI draft changed recovered data"
     # Restored grants still prevent private receipt reads from authenticated.
     blocked = subprocess.run(["psql","-XqAt","-v","ON_ERROR_STOP=1","-d",TARGET,"-c",
         "set role authenticated; select * from offline_internal.notas_recibos;"],capture_output=True,text=True)

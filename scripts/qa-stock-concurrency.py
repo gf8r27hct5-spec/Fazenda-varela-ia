@@ -121,3 +121,57 @@ assert_eq(feed_state(),dict(saldo=78,custo=2,originais=3,validos=2,kg_validos=22
 assert_eq(call(undo(rev1,old)),rev1)
 assert_eq(feed_state(),dict(saldo=78,custo=2,originais=3,validos=2,kg_validos=22,estornos=1,recibos=3,movimentos=14,despesas=0))
 print('OFFLINE_CONSUMPTION_REVERSAL_CONCURRENCY_QA PASS 3 additional lock races; original history retained; stale replay rejected; corrected 12 kg + 10 kg; no expense')
+
+
+# Separate physical recovery of this synthetic database, including manufacturing
+# and consumption compensation history not present in the monthly fixture.
+import tempfile, hashlib
+assert os.environ.get('PGPASSWORD')=='qa_local_only'
+source_db='fazenda_concurrency_qa'
+target_db='fazenda_stock_restore_qa'
+def command(*args):
+    p=subprocess.run(args,capture_output=True,text=True,timeout=60,check=True)
+    return p.stdout
+def fingerprint():
+    tables=json.loads(run("""select jsonb_agg(jsonb_build_array(n.nspname,c.relname) order by n.nspname,c.relname)
+    from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname in ('public','private','offline_internal','auth') and c.relkind='r'"""))
+    result={}
+    for schema,table in tables:
+        ident='"'+schema.replace('"','""')+'"."'+table.replace('"','""')+'"'
+        result[schema+'.'+table]=run("select count(*)||':'||md5(coalesce(string_agg(to_jsonb(t)::text,E'\\n' order by to_jsonb(t)::text),'')) from "+ident+" t")
+    ddl=command('pg_dump','--schema-only','--dbname',os.environ['PGDATABASE'])
+    ddl='\n'.join(line for line in ddl.splitlines() if not line.startswith(('\\restrict ','\\unrestrict ','--')))
+    return result,hashlib.sha256(ddl.encode()).hexdigest()
+before=fingerprint()
+assert before[0]['public.estornos_fabricacao_racao'].startswith('1:')
+assert before[0]['public.estornos_consumo_suplemento'].startswith('1:')
+assert before[0]['offline_internal.consumos_recibos'].startswith('3:')
+expected_feed=feed_state()
+expected_stock=snapshot()
+# createdb fails if target already exists. Never clean/drop a preexisting DB.
+command('createdb',target_db)
+try:
+    with tempfile.TemporaryDirectory(prefix='fv-stock-restore-') as work:
+        archive=str(pathlib.Path(work)/'stock.dump')
+        command('pg_dump','--format=custom','--file',archive,'--dbname',source_db)
+        command('pg_restore','--exit-on-error','--single-transaction','--dbname',target_db,archive)
+        os.environ['PGDATABASE']=target_db
+        assert_eq(fingerprint(),before)
+        assert_eq(feed_state(),expected_feed)
+        assert_eq(snapshot(),expected_stock)
+        # Replay the already reversed original, the valid correction, and
+        # both recorded compensation operations; commit each on restored QA.
+        assert_eq(json.loads(call(consume(old,plan1,lot1,15000)))['motivo'],'registro_alterado_ou_excluido')
+        ack=json.loads(call(consume(new,plan1,lot1,12000)))
+        assert_eq(ack['status'],'confirmado')
+        assert_eq(ack['reenvio'],True)
+        assert_eq(call(undo(rev1,old)),rev1)
+        assert_eq(call(reverse(d,b)),d)
+        assert_eq(fingerprint(),before)
+        blocked=subprocess.run(PSQL+['-c','set role authenticated; select * from offline_internal.consumos_recibos'],capture_output=True,text=True,timeout=20)
+        assert blocked.returncode!=0 and 'permission denied' in blocked.stderr
+        print(f'STOCK_BACKUP_RESTORE_QA PASS {len(before[0])} tables, exact rows and schema, manufacture/consumption reversals and offline replays')
+finally:
+    os.environ['PGDATABASE']=source_db
+    command('dropdb',target_db)
