@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {spawnSync,spawn} from 'node:child_process';
+import {createRequire} from 'node:module';
+import ts from 'typescript';
+if(process.env.PGDATABASE!=='fazenda_offline_note_qa'||process.env.PGHOST!=='127.0.0.1')throw Error('Disposable fiscal QA database required');
+const require=createRequire(import.meta.url);
+function psql(sql,allowError=false){
+ const p=spawnSync('psql',['-X','-qAt','-v','ON_ERROR_STOP=1','-v','VERBOSITY=verbose'],{input:sql,encoding:'utf8',timeout:15000});
+ if(p.status!==0&&!allowError)throw Error(p.stderr||String(p.error));return p;
+}
+const fixtures=readFileSync('scripts/sql/qa-sync-nota-offline.sql','utf8').split("select set_config('request.jwt.claim.sub'",1)[0]
+ .replaceAll('\\ir ','\\i scripts/sql/').replace('\\i :receipt_functions','');
+psql(fixtures+'\ncommit;');
+const farm='10000000-0000-4000-8000-000000000001',owner='20000000-0000-4000-8000-000000000001',center='30000000-0000-4000-8000-000000000001',id='40000000-0000-4000-8000-000000000021';
+const today=psql("select (now() at time zone 'America/Belem')::date::text;").stdout.trim();
+const due=psql("select ((now() at time zone 'America/Belem')::date+7)::text;").stdout.trim();
+let session=owner,rpcCalls=0,authCalls=0,forceResult=null;
+const quote=v=>v===null?'NULL':"'"+String(v).replaceAll("'","''")+"'";
+const prefix=()=> "begin;set local role authenticated;select set_config('request.jwt.claim.sub',"+quote(session)+",true);";
+const sqlFor=p=>"select public.sincronizar_nota_offline("+[p.p_fazenda,p.p_operacao,JSON.stringify(p.p_dados)].map(quote).join(',')+");";
+const db={auth:{async getUser(){authCalls++;return {data:{user:session?{id:session}:null},error:null};}},async rpc(name,p){
+ rpcCalls++;assert.equal(name,'sincronizar_nota_offline');if(forceResult)return forceResult;
+ const result=psql(prefix()+sqlFor(p)+"commit;",true);
+ if(result.status!==0)return {data:null,error:{code:result.stderr.match(/ERROR:\s+([0-9A-Z]{5}):/)?.[1]}};
+ return {data:JSON.parse(result.stdout.split('\n').find(l=>l.startsWith('{'))),error:null};
+}};
+function load(path,imports){
+ const mod={exports:{}};const js=ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ new Function('require','module','exports',js)(name=>Object.hasOwn(imports,name)?imports[name]:require(name),mod,mod.exports);return mod.exports;
+}
+const origin=load('src/lib/same-browser-origin.ts',{}),fiscal=load('src/lib/fiscal-key.ts',{});
+const {POST}=load('src/app/api/offline/notas/route.ts',{'@/lib/supabase/server':{createClient:async()=>db},'@/lib/same-browser-origin':origin,'@/lib/fiscal-key':fiscal});
+const doc={modo_fiscal:'sem_chave',chave:null,fornecedor:"Fornecedor d'água QA",numero_documento:'API-1',data_emissao:today,status:'pendente',vencimento:due,pagamento:null,total_centavos:25000,itens:[{descricao:'Milho',categoria:'Racao',centro_custo_id:center,destino:'venda',valor_centavos:17000,quantidade:100,unidade:'kg'},{descricao:'Soja',categoria:'Racao',centro_custo_id:center,destino:'venda',valor_centavos:8000,quantidade:2,unidade:'sc'}]};
+const payload={owner,farm,id,documento:doc};
+const {NextRequest}=require('next/server');
+async function request(body=payload,headers={}){
+ const req=new NextRequest('http://farm.qa/api/offline/notas',{method:'POST',headers:{host:'farm.qa',origin:'http://farm.qa','sec-fetch-site':'same-origin','content-type':'application/json',...headers},body:typeof body==='string'?body:JSON.stringify(body)});
+ const res=await POST(req);assert.equal(res.headers.get('cache-control'),'private, no-store');return {status:res.status,body:await res.json()};
+}
+delete process.env.OFFLINE_NOTE_SYNC_ENABLED;
+assert.equal((await request()).status,503);assert.equal(authCalls,0);
+process.env.OFFLINE_NOTE_SYNC_ENABLED='true';
+assert.equal((await request(payload,{origin:'http://evil.qa','sec-fetch-site':'cross-site'})).status,403);assert.equal(authCalls,0);
+session=null;assert.equal((await request()).status,401);session=owner;
+assert.equal((await request({...payload,owner:'20000000-0000-4000-8000-000000000002'})).status,403);
+for(const bad of [null,'bad json',{...payload,id:'invalid'},...[
+ {total_centavos:25001},{data_emissao:'2026-02-30'},{modo_fiscal:'com_chave',chave:null},{itens:[]},{itens:[{...doc.itens[0],valor_centavos:25000,destino:'revisar'}]},{itens:[{...doc.itens[0],valor_centavos:25000,quantidade:1.0000001}]}
+].map(d=>({...payload,documento:{...doc,...d}}))])assert.equal((await request(bad)).status,400);
+assert.equal((await request('x'.repeat(100001))).status,413);assert.equal(rpcCalls,0);
+const first=await request();assert.equal(first.status,200);assert.equal(first.body.status,'confirmado');assert.equal(first.body.reenvio,false);
+const again=await request();assert.deepEqual(again.body,{...first.body,reenvio:true});
+assert.equal((await request({...payload,documento:{...doc,fornecedor:'Outro'}})).body.motivo,'identificador_reutilizado');
+assert.equal((await request({...payload,id:'40000000-0000-4000-8000-000000000022'})).body.motivo,'documento_semelhante');
+assert.equal((await request({...payload,farm:'10000000-0000-4000-8000-000000000002'})).status,403);
+forceResult={data:{id,status:'confirmado',reenvio:true,nota_id:'bad'},error:null};assert.equal((await request()).status,503);forceResult=null;
+assert.equal(psql('select count(*) from public.notas_fiscais;').stdout.trim(),'1');assert.equal(psql('select count(*) from public.transacoes;').stdout.trim(),'2');assert.equal(Number(psql('select sum(valor) from public.transacoes;').stdout.trim()),250);
+assert.equal(psql('select count(*) from public.movimentacoes_estoque;').stdout.trim(),'0');
+console.log('OFFLINE_NOTE_API_SQL_QA PASS real Next route and PostgreSQL RPC; simulated auth adapter; validation, replay, tenant scope, no additional stock or expense');
+// Two independent sessions competing for a single purchase. The first explicitly holds the shared farm lock.
+// Neither concurrent writer can leave a duplicate or partially inserted note.
+psql('grant insert on public.transacoes to authenticated;');
+function asyncSql(sql){return new Promise((resolve,reject)=>{const p=spawn('psql',['-X','-qAt','-v','ON_ERROR_STOP=1','-v','VERBOSITY=verbose']);let stdout='',stderr='';p.stdout.on('data',b=>stdout+=b);p.stderr.on('data',b=>stderr+=b);p.on('error',reject);p.on('close',status=>resolve({status,stdout,stderr}));p.stdin.end(sql);});}
+const raceDoc={...doc,fornecedor:'Fornecedor concorrencia QA',numero_documento:'RACE-1'},raceId='40000000-0000-4000-8000-000000000023';
+const manual=(supplier)=>"insert into public.transacoes(fazenda_id,tipo,status,valor,origem,data_competencia,fornecedor_cliente) values("+[farm,'despesa','pago',250,'manual',today,supplier].map(quote).join(',')+");";
+const raceSql=sqlFor({p_fazenda:farm,p_operacao:raceId,p_dados:raceDoc});
+const [a,b]=await Promise.all([asyncSql(prefix()+manual(raceDoc.fornecedor)+"select pg_sleep(0.2);commit;"),asyncSql(prefix()+raceSql+"commit;")]);
+const notes=Number(psql("select count(*) from public.notas_fiscais where fornecedor="+quote(raceDoc.fornecedor)+";").stdout.trim());
+const manuals=Number(psql("select count(*) from public.transacoes where origem='manual' and fornecedor_cliente="+quote(raceDoc.fornecedor)+";").stdout.trim());
+assert.equal(notes+manuals,1,JSON.stringify({a,b}));assert.equal(Number(psql("select sum(valor) from public.transacoes where fornecedor_cliente="+quote(raceDoc.fornecedor)+";").stdout.trim()),250);
+assert.ok(a.status===0||/23505/.test(a.stderr));assert.equal(b.status,0);assert.match(b.stdout,/"status": "(confirmado|conflito)"/);
+console.log('OFFLINE_PURCHASE_RACE_QA PASS two simultaneous writers, one purchase, exact total');

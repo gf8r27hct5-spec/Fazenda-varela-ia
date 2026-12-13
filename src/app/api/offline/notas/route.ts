@@ -1,6 +1,7 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {createClient} from '@/lib/supabase/server';
 import {sameBrowserOrigin} from '@/lib/same-browser-origin';
+import {reviewFiscalSelection} from '@/lib/fiscal-key';
 export const dynamic='force-dynamic';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -25,11 +26,13 @@ export async function POST(req:NextRequest){
   const d=p.documento as Record<string,unknown>;
   const str=(v:unknown,max:number):v is string=>typeof v==='string'&&v.trim().length>0&&v.length<=max;
   if(!str(d.fornecedor,180)||!(d.numero_documento===null||str(d.numero_documento,80))||!day(d.data_emissao)||!(d.vencimento===null||day(d.vencimento))||!(d.pagamento===null||day(d.pagamento))||!['com_chave','sem_chave'].includes(String(d.modo_fiscal))||!['pago','pendente'].includes(String(d.status))||!(d.chave===null||typeof d.chave==='string'&&/^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$/.test(d.chave))||typeof d.total_centavos!=='number'||!Number.isSafeInteger(d.total_centavos)||d.total_centavos<1||d.total_centavos>1000000000||!Array.isArray(d.itens)||d.itens.length<1||d.itens.length>40)return reply({error:'Dados inválidos.'},400);
+  const fiscal=reviewFiscalSelection(d.modo_fiscal,d.chave,d.data_emissao);
+  if(!['valid','absent'].includes(fiscal.kind))return reply({error:'Identificação fiscal inválida.'},400);
   const items=[];
   for(const raw of d.itens){
    if(!raw||typeof raw!=='object'||Array.isArray(raw))return reply({error:'Item inválido.'},400);
    const i=raw as Record<string,unknown>;
-   if(!str(i.descricao,180)||!str(i.categoria,100)||!uuid(i.centro_custo_id)||!['venda','outra_receita','investimento','fora_venda','revisar'].includes(String(i.destino))||typeof i.valor_centavos!=='number'||!Number.isSafeInteger(i.valor_centavos)||i.valor_centavos<1||i.valor_centavos>1000000000||!(i.quantidade===null||typeof i.quantidade==='number'&&Number.isFinite(i.quantidade)&&i.quantidade>=0.000001&&i.quantidade<=1000000000)||!(i.quantidade===null?i.unidade===null:str(i.unidade,40)))return reply({error:'Item inválido.'},400);
+   if(!str(i.descricao,180)||!str(i.categoria,100)||!uuid(i.centro_custo_id)||!['venda','outra_receita','investimento','fora_venda'].includes(String(i.destino))||typeof i.valor_centavos!=='number'||!Number.isSafeInteger(i.valor_centavos)||i.valor_centavos<1||i.valor_centavos>1000000000||!(i.quantidade===null||typeof i.quantidade==='number'&&Number.isFinite(i.quantidade)&&i.quantidade>=0.000001&&i.quantidade<=1000000000&&Math.abs(i.quantidade*1000000-Math.round(i.quantidade*1000000))<0.00001)||!(i.quantidade===null?i.unidade===null:str(i.unidade,40)))return reply({error:'Item inválido.'},400);
    items.push({descricao:i.descricao,categoria:i.categoria,centro_custo_id:i.centro_custo_id,destino:i.destino,valor_centavos:i.valor_centavos,quantidade:i.quantidade,unidade:i.unidade});
   }
   if(items.reduce((s,i)=>s+(i.valor_centavos as number),0)!==d.total_centavos)return reply({error:'Total divergente.'},400);

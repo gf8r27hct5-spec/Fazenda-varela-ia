@@ -116,3 +116,8 @@ jobs:
           python3 -c "from pathlib import Path; import sys; s=Path('scripts/sql/prototipo-protecao-estoque-nao-aplicar.sql').read_text(); marker='-- Trigger existente valida usuário'; assert s.count(marker)==1; Path(sys.argv[1]).write_text(s.split(marker)[0])" "$receipt_functions"
           psql -v ON_ERROR_STOP=1 -v receipt_functions="$receipt_functions" -d fazenda_offline_note_qa -f scripts/sql/qa-sync-nota-offline.sql
           dropdb fazenda_offline_note_qa
+      - name: Integrar API fiscal e concorrência de compras em banco descartável
+        run: |
+          createdb fazenda_offline_note_qa
+          PGDATABASE=fazenda_offline_note_qa node scripts/offline-note-api-sql-test.mjs
+          dropdb fazenda_offline_note_qa
