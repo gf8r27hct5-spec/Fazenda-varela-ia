@@ -3,10 +3,10 @@
 do $$begin
  if current_database() not in ('fazenda_concurrency_qa','fazenda_offline_note_qa') or to_regclass('public.fazendas') is not null then raise exception 'Banco de QA isolado obrigatório';end if;
 end $$;
-do $begin
+do $$begin
  if not exists(select 1 from pg_roles where rolname='anon') then create role anon nologin;end if;
  if not exists(select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin;end if;
-end $;
+end $$;
 create schema auth;
 create schema private;
 create function auth.uid() returns uuid language sql stable set search_path='' as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
