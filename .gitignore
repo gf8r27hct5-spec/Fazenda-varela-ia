@@ -3,3 +3,6 @@ node_modules/
 .env*
 !.env.example
 *.tsbuildinfo
+
+/public/offline-jsqr.js
+/public/offline-jsqr.LICENSE.txt
