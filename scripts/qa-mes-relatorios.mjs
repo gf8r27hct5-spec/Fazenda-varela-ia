@@ -1,0 +1,23 @@
+// Real persisted snapshots from disposable SQL; exercise actual report and alert functions.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import ts from 'typescript';
+async function load(name){const source=readFileSync(new URL('../src/lib/'+name+'.ts',import.meta.url),'utf8');return import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString('base64'));}
+const {settlementProjection}=await load('settlement-projection'),{settlementReport}=await load('settlement-report'),{healthAlerts}=await load('corte');
+const line=readFileSync(process.argv[2],'utf8').split('\n').find(x=>x.startsWith('MONTH_SNAPSHOTS='));
+assert.ok(line,'No persisted SQL snapshots');const days=JSON.parse(line.slice('MONTH_SNAPSHOTS='.length));assert.equal(days.length,30);
+const start=new Date(Date.parse(days[0].dia+'T12:00:00Z')-86400000).toISOString().slice(0,10);
+for(const [i,s] of days.entries()){
+ const ledger=settlementProjection(s.entries,s.payments,s.reversals),r=settlementReport(ledger,start,s.dia);
+ const note=ledger.open.find(x=>x.fornecedor_cliente==='Fornecedor mensal QA');
+ const expected=i<10?4000:i<15?2500:i===15?0:i===16?2500:0;
+ assert.equal(note?.valor??0,expected,'Saldo da nota dia '+(i+1));
+ assert.equal(r.reversedPayments,i>=16?250000:0);
+ const alerts=healthAlerts(s.health,s.dia);
+ assert.equal(alerts.withdrawal.length,i>=5&&i<=12?40:0,'Carência dia '+(i+1));
+ assert.equal(alerts.ongoing.length,i>=5&&i<=7?40:0);
+ assert.equal(alerts.next.length,i>=8&&i<=15?40:0);
+ assert.equal(alerts.overdue.length,i>15?40:0);
+ if(i===29){assert.equal(r.revenue,16477500);assert.equal(r.expense,14960000);assert.equal(r.result,1517500);assert.equal(r.cashNet,-14282500);assert.equal(r.payable,40000);assert.equal(r.receivable,15840000);assert.equal(r.grossPayments,15170000);assert.equal(r.reversedPayments,250000);}
+}
+console.log('MONTH_REPORT_HEALTH_QA PASS 30 persisted snapshots, actual settlement report, gross/net cash and sanitary alert dates');

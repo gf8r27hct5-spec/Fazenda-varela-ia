@@ -43,9 +43,9 @@ export function lotWeights(animals: Animal[], rows: Weight[]) {
   });
   return {total,average:total!=null ? total/known.length : null,known:known.length,recent,stale:active.length-recent,gmd:gmDs.length?gmDs.reduce((a,b)=>a+b,0)/gmDs.length:null,chart};
 }
-export function healthAlerts(rows: Health[]) {
-  const today=brazilToday(), soon=new Date(Date.parse(`${today}T12:00:00Z`)+7*86400000).toISOString().slice(0,10);
-  return {next:rows.filter(x=>x.proxima_data && x.proxima_data>=today && x.proxima_data<=soon), overdue:rows.filter(x=>x.proxima_data && x.proxima_data<today),
+export function healthAlerts(rows: Health[], today=brazilToday()) {
+  const soon=new Date(Date.parse(`${today}T12:00:00Z`)+7*86400000).toISOString().slice(0,10);
+  return {next:rows.filter(x=>x.data_manejo<=today && x.proxima_data && x.proxima_data>=today && x.proxima_data<=soon), overdue:rows.filter(x=>x.data_manejo<=today && x.proxima_data && x.proxima_data<today),
     ongoing:rows.filter(x=>x.tipo==='medicamento' && x.data_manejo<=today && x.data_fim && x.data_fim>=today),
     withdrawal:rows.filter(x=>x.data_fim_carencia && x.data_manejo<=today && x.data_fim_carencia>=today)};
 }

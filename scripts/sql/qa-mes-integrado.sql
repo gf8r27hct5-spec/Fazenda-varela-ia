@@ -32,6 +32,7 @@ create function private.usuario_tem_acesso_fazenda(p uuid) returns boolean langu
 \ir prototipo-parto-unico-nao-aplicar.sql
 create table public.manejos(id uuid primary key default gen_random_uuid(),fazenda_id uuid not null,animal_id uuid references public.animais(id),lote_id uuid references public.lotes(id),tipo text,produto text,dose text,data_manejo date,proxima_data date,responsavel text,observacoes text,dose_unidade text,via_aplicacao text,lote_produto text,motivo text,frequencia text,duracao_dias integer,data_fim date,carencia_dias integer,data_fim_carencia date);
 \i :sanitary_function
+\ir prototipo-carencia-saida-nao-aplicar.sql
 \ir gestao-piquetes.sql
 \ir analises-solo.sql
 \ir planos-adubacao.sql
@@ -77,6 +78,8 @@ insert into public.piquetes(id,fazenda_id,nome,area_ha,forrageira) values('80000
 insert into public.silos(id,fazenda_id,nome,tipo) values('70000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','Silo safra QA','trincheira');
 select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
 insert into public.movimentos_silagem(id,fazenda_id,silo_id,tipo,data_movimento,quantidade_kg) values(gen_random_uuid(),'10000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001','saldo_inicial',(now() at time zone 'America/Belem')::date-30,30000);
+create temp table qa_month_snapshots(dia date,entries jsonb,payments jsonb,reversals jsonb,health jsonb) on commit drop;
+grant insert,select on qa_month_snapshots to authenticated;
 set local role authenticated;
 do $$
 declare f uuid:='10000000-0000-4000-8000-000000000001';l uuid:='40000000-0000-4000-8000-000000000001';s uuid:='50000000-0000-4000-8000-000000000001';p uuid:='60000000-0000-4000-8000-000000000001';silo uuid:='70000000-0000-4000-8000-000000000001';c uuid:='30000000-0000-4000-8000-000000000001';g uuid:='30000000-0000-4000-8000-000000000003';start_day date:=(now() at time zone 'America/Belem')::date-29;d date;i int;r jsonb;payload jsonb;op uuid;tid uuid;a record;piq uuid;area uuid:='80000000-0000-4000-8000-000000000001';safra uuid:=gen_random_uuid();colheita uuid:=gen_random_uuid();novo_silo uuid:='70000000-0000-4000-8000-000000000002';adubo_tx uuid;colheita_tx uuid;func uuid:=gen_random_uuid();folha uuid;compra_tx uuid;nota_tx uuid;saida_id uuid;leite_tx uuid;leite_centro uuid:='30000000-0000-4000-8000-000000000002';cow1 uuid:=gen_random_uuid();cow2 uuid:=gen_random_uuid();birth uuid;calf uuid;ids uuid[];manejo_count integer;pag1 uuid:=gen_random_uuid();pag2 uuid:=gen_random_uuid();pag3 uuid:=gen_random_uuid();req1 uuid:=gen_random_uuid();estorno uuid:=gen_random_uuid();cancelado uuid:=gen_random_uuid();
@@ -147,6 +150,11 @@ begin
  if manejo_count<>40 then raise exception 'Manejo não conciliado';end if;
  begin perform public.registrar_manejo_corte(l,ids||gen_random_uuid(),jsonb_build_object('tipo','vacina','produto','QA inválido','data_manejo',d));raise exception 'Animal inválido aceito';exception when raise_exception then if sqlerrm<>'Animal não pertence ao lote ou está inativo' then raise;end if;end;
  end if;
+ if i=6 then
+ select id into tid from public.animais where fazenda_id=f and sistema='corte' order by id limit 1;
+ begin perform public.registrar_saida_corte(tid,jsonb_build_object('tipo','venda','data_saida',d,'valor_venda',3960));raise exception 'Venda durante carência aceita';exception when invalid_parameter_value then if sqlerrm<>'Saída bloqueada: carência sanitária vigente ou incompleta' then raise;end if;end;
+ if not exists(select 1 from public.animais where id=tid and status='ativo') or exists(select 1 from public.saidas_corte where animal_id=tid) then raise exception 'Bloqueio não foi atômico';end if;
+ end if;
  if i=10 then
  insert into public.pagamentos_transacao(id,fazenda_id,transacao_id,valor,data_pagamento,chave_requisicao) values(pag1,f,nota_tx,1500,d,req1);
  if not exists(select 1 from public.transacoes where id=nota_tx and status='pendente' and data_pagamento is null) then raise exception 'Parcela quitou indevidamente';end if;
@@ -212,6 +220,7 @@ begin
  values(f,saida_id,90,120,0,0,0,0,'Conferência QA dos custos selecionados do lote');
  end loop;
  end if;
+ insert into qa_month_snapshots values(d,(select coalesce(jsonb_agg(to_jsonb(t) order by t.id),'[]') from public.transacoes t where fazenda_id=f),(select coalesce(jsonb_agg(to_jsonb(p) order by p.id),'[]') from public.pagamentos_transacao p where fazenda_id=f),(select coalesce(jsonb_agg(to_jsonb(e) order by e.id),'[]') from public.estornos_pagamento e where fazenda_id=f),(select coalesce(jsonb_agg(to_jsonb(m) order by m.id),'[]') from public.manejos m where fazenda_id=f));
  raise notice 'MONTH_QA day=% date=% milk=85 feed_kg=60 silage_kg=800 animals=40',i+1,d;
  end loop;
  -- Dairy history has a distinct herd and no automatic revenue or stock posting.
@@ -253,4 +262,5 @@ do $$begin
  if (select count(*) from offline_internal.notas_recibos)<>1 or (select count(*) from offline_internal.consumos_recibos)<>30 or (select count(*) from offline_internal.silagem_recibos)<>30 or (select count(*) from offline_internal.despesas_recibos)<>2 or (select count(*) from private.pesagens_offline_recibos)<>160 then raise exception 'recibos divergentes';end if;
 end $$;
 \echo MONTH_INTEGRATED_DB_QA PASS 30 dates; 40 cattle; 160 beef weighings + 1 calf weighing; 2550 L; 1800 kg concentrate; 24000 kg silage; 15 rotations; 125 active ledger rows + 1 cancelled; 3 payments / 1 reversal; R$164775 revenue, R$149600 expenses, R$15175 accrual and -R$142825 cash; 40 purchases and sales; cohort margin R$29600; agriculture, harvest, salary, 40 health records and 2 births; no duplicated tested entries
+select 'MONTH_SNAPSHOTS='||jsonb_agg(to_jsonb(s) order by dia)::text from qa_month_snapshots s;
 rollback;
