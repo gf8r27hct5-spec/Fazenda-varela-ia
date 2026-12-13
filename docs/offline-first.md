@@ -122,3 +122,6 @@ QA executa a declaração original da server action receiveStockPurchase e seus 
 
 ### Revisão de recibos numerados sem chave
 Run 49148092441 aprovou navegador (revisão com chave, recebimento em três tamanhos de tela) e ação de recebimento real integrada ao PostgreSQL descartável. Nova exceção para dois recibos sem chave exige exatamente um documento oficial semelhante, identificador selecionado na conferência, números não vazios e distintos após normalização, justificativa, proprietário e auditoria atômica. Não libera coincidência com despesa manual, múltiplas notas ou recibo sem número. XML com chave diferente pode entrar na fila mesmo com valor/data/fornecedor semelhantes; o servidor mantém conferência obrigatória. QA API/SQL inclui número repetido, referência errada e reenvio. Navegador para exceção sem chave ainda não homologado. Produção intacta.
+
+### Fechamento da revisão de recibos numerados
+Teste Chromium inclui dois recibos sem chave de mesmo fornecedor/data/valor e números diferentes, erro de UUID, confirmação da justificativa, perda de resposta, reabertura do cofre e reenvio exato. Histórico local exibe número e justificativa, ambos protegidos no cofre. API é simulada no navegador; SQL/API real é testado separadamente. Critérios de passagem documentados em homologacao-v3-30-dias.md. Sem alteração de produção.

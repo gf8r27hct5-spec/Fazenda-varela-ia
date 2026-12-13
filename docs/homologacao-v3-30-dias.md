@@ -40,3 +40,8 @@ Objetivo: homologar o sistema web/PWA em ambiente isolado e somente depois autor
 - 49148092441: aprovado integralmente — 14 calculadoras, revisão de chave distinta, interface fiscal/estoque e ação real de recebimento integrada ao banco descartável. A sessão é adaptada para testes; não houve autenticação Supabase real.
 - Recibos sem chave numerados: nova exceção candidata, limitada e auditada, sujeita a QA. Sem número ou com coincidência manual: bloquear para conferência, sem liberação genérica.
 - Entrega parcial e recebimento físico offline não fazem parte do fluxo atual. Registrar como limitação; não confundir com entrada integral homologada.
+
+### Critérios de passagem para a simulação
+- Aprovados na rodada funcional: importação fiscal, alertas internos, 14 calculadoras, sincronização, recebimento integral online, identificação de duplicidade e revisão com chave distinta. A exceção de recibos numerados exige aprovação SQL/API e navegador antes de congelar o escopo.
+- Limitações registradas: compras sem chave e sem número ou coincidência manual exigem conciliação humana, sem desbloqueio genérico; entrega parcial e recebimento físico offline não estão disponíveis. Nenhuma dessas restrições equivale a aprovação para publicação.
+- Próximo marco, após aprovação da revisão numerada: fixar commit candidato e iniciar simulação 30 dias com registro diário por domínio em ambiente descartável; nunca produzir evidência de teste a partir de dados reais. Validar autenticação real, migrações, backup/restore e dispositivos antes de publicação.

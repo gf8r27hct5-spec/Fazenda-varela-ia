@@ -145,6 +145,25 @@ await page.reload();await page.locator('#password').fill(pw);await page.locator(
 noteMode='confirmed';await syncNote();await page.waitForFunction(()=>document.getElementById('note-pending').textContent.startsWith('0 documento'));assert.deepEqual(noteAttempts.at(-1),reviewed);assert.equal(noteReceipts.size,2);assert.equal(expenseReceipts.size,1);
 assert.match(await page.locator('#note-reviewed').textContent(),/Confirmado no financeiro.*Compra XML|Confirmado no financeiro/s);
 console.log('OFFLINE_DISTINCT_NOTE_BROWSER_QA PASS explicit key and reason, rejected same key, stable revised payload and lost acknowledgement');
+stage='offline numbered receipt review';
+async function createNumberedReceipt(number){
+ await page.locator('#note-supplier').fill('Recibos numerados QA');await page.locator('#note-number').fill(number);await page.locator('#note-mode').selectOption('sem_chave');await page.locator('#note-day').fill(fiscalDate);await page.locator('#note-description').fill('Compra de insumo QA');await page.locator('#note-amount').fill('250');await page.locator('#note-category').fill('Alimentação');await page.locator('#note-center').selectOption('c1');await page.locator('#note-state').selectOption('pago');await page.locator('#note-paid').fill(fiscalDate);await page.locator('#note-destination').selectOption('venda');await page.locator('#note-confirm').check();await page.locator('#save-note').click();await page.waitForFunction(()=>document.getElementById('note-pending').textContent.startsWith('1 documento'));
+ await page.getByRole('button',{name:'Detalhar itens',exact:true}).click();await page.locator('#note-save-items').click();await page.waitForFunction(()=>!document.getElementById('note-sync').disabled);
+}
+await createNumberedReceipt('REC-001');noteMode='confirmed';await syncNote();await page.waitForFunction(()=>document.getElementById('note-pending').textContent.startsWith('0 documento'));assert.equal(noteReceipts.size,3);
+await createNumberedReceipt('REC-002');noteMode='conflict';await syncNote();await page.waitForFunction(()=>document.getElementById('note-drafts').textContent.includes('documento semelhante ou chave já registrada'));
+const unkeyedBlocked=noteAttempts.at(-1),numbered=page.getByRole('button',{name:'Conferir recibo numerado diferente'});
+assert.equal(unkeyedBlocked.documento.chave,null);assert.equal(unkeyedBlocked.documento.numero_documento,'REC-002');
+page.once('dialog',d=>d.accept('nao-e-uuid'));await numbered.click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('Identificador inválido'));assert.equal(await page.locator('#note-sync').isDisabled(),true);
+const comparedId='90000000-0000-4000-8000-000000000001',numberReason='Conferi os recibos originais, compras e números diferentes.';
+let numberedPrompts=0;const respondNumbered=async d=>{const v=[comparedId,numberReason][numberedPrompts++];if(d.type()==='confirm')await d.accept();else await d.accept(v);};
+page.on('dialog',respondNumbered);await numbered.click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('Revisão guardada'));page.off('dialog',respondNumbered);assert.equal(numberedPrompts,3);
+noteMode='lost';await syncNote();await page.waitForFunction(()=>document.getElementById('note-sync-status').textContent.includes('Envio interrompido'));
+const unkeyedReviewed=noteAttempts.at(-1);assert.equal(unkeyedReviewed.id,unkeyedBlocked.id);assert.deepEqual(unkeyedReviewed.documento,{...unkeyedBlocked.documento,revisao:{nota_comparada_id:comparedId,justificativa:numberReason}});
+await page.reload();await page.locator('#password').fill(pw);await page.locator('#unlock').click();await page.waitForFunction(()=>!document.getElementById('note-sync').disabled);noteMode='confirmed';await syncNote();await page.waitForFunction(()=>document.getElementById('note-pending').textContent.startsWith('0 documento'));
+assert.deepEqual(noteAttempts.at(-1),unkeyedReviewed);assert.equal(noteReceipts.size,4);assert.equal(expenseReceipts.size,1);
+assert.match(await page.locator('#note-reviewed').textContent(),/REC-002.*Conferi os recibos originais/s);
+console.log('OFFLINE_NUMBERED_RECEIPT_BROWSER_QA PASS explicit review, invalid reference, encrypted justification and exact replay');
 stage='offline calculator parity';
 const beforeCalc=[calls,noteAttempts.length,expenseAttempts.length,feedAttempts.length,silageAttempts.length];networkDown=true;await context.setOffline(true);await page.reload();await page.waitForFunction(()=>typeof window.offlineCalculators?.purchaseScenario==='function');
 await page.locator('#calc-run').click();assert.match(await page.locator('[data-calc-result="endWeight"]').innerText(),/330 kg/);assert.match(await page.locator('[data-calc-result="gross"]').innerText(),/158\.400,00/);
