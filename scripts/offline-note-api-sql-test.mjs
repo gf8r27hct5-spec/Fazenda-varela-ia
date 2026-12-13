@@ -98,3 +98,48 @@ assert.equal(psql('select count(*) from offline_internal.notas_revisoes_distinta
 assert.equal(Number(psql("select sum(valor) from public.transacoes where fornecedor_cliente="+quote(keyed.fornecedor)+";").stdout.trim()),500);
 const privateRead=psql(prefix()+'select * from offline_internal.notas_revisoes_distintas;commit;',true);assert.match(privateRead.stderr,/42501/);
 console.log('DISTINCT_KEY_REVIEW_QA PASS distinct keys, justification, exact replay and private audit');
+
+// Exercise the exact server action and its pure helper declarations, with only Next context/navigation adapters replaced.
+const protectedReceipt=readFileSync('scripts/sql/prototipo-protecao-estoque-nao-aplicar.sql','utf8').split('-- Trigger existente valida usuário')[0];
+psql(protectedReceipt);
+const cornStock='50000000-0000-4000-8000-000000000011',soyStock='50000000-0000-4000-8000-000000000012',pack='60000000-0000-4000-8000-000000000011';
+psql("insert into public.estoque(id,fazenda_id,nome,unidade,quantidade_atual,custo_medio) values("+[cornStock,farm,'Milho QA','kg',100,2].map(quote).join(',')+"),("+[soyStock,farm,'Soja QA','kg',0,0].map(quote).join(',')+");");
+psql("insert into public.conversoes_embalagem_fiscal(id,fazenda_id,estoque_id,descricao_fiscal,unidade_embalagem,unidade_estoque,fator,criado_por) values("+[pack,farm,soyStock,'soja','sc','kg',10,owner].map(quote).join(',')+");");
+const originalTransactions=psql('select count(*)||\'|\'||sum(valor) from public.transacoes;').stdout.trim();
+const itemId=name=>psql("select transacao_id from public.itens_nota_fiscal where nota_id="+quote(first.body.nota_id)+" and descricao="+quote(name)+";").stdout.trim();
+const source=ts.createSourceFile('actions.ts',readFileSync('src/app/actions.ts','utf8'),ts.ScriptTarget.ESNext,true);
+const wanted=['field','amount','validDate','uuid','done','receiveStockPurchase'];
+const picked=source.statements.filter(st=>ts.isFunctionDeclaration(st)&&wanted.includes(st.name?.text)||ts.isVariableStatement(st)&&st.declarationList.declarations.some(d=>ts.isIdentifier(d.name)&&wanted.includes(d.name.text)));
+assert.equal(picked.length,wanted.length);
+const code=ts.transpileModule(picked.map(st=>st.getText(source)).join('\n'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+let receiptRPCs=0,forceReceipt=null;const revalidated=[];
+const receiptDb={async rpc(name,p){receiptRPCs++;assert.ok(['receber_compra_estoque','receber_compra_estoque_embalagem'].includes(name));if(forceReceipt)return forceReceipt;
+ const args=[p.p_fazenda,p.p_transacao,p.p_estoque,p.p_quantidade,p.p_data,...(name.endsWith('embalagem')?[p.p_conversao]:[])].map(quote).join(',');
+ const result=psql(prefix()+"select public."+name+"("+args+");commit;",true);
+ if(result.status!==0)return {data:null,error:{code:result.stderr.match(/ERROR:\s+([0-9A-Z]{5}):/)?.[1],message:result.stderr}};
+ return {data:JSON.parse(result.stdout.split('\n').find(l=>l.startsWith('{'))),error:null};
+}};
+const mod={exports:{}},redirectTo=path=>{throw Object.assign(Error('QA redirect'),{path});};
+new Function('exports','context','redirect','revalidatePath',code)(mod.exports,async()=>({db:receiptDb,id:farm}),redirectTo,p=>revalidated.push(p));
+const action=mod.exports.receiveStockPurchase;
+const makeForm=(overrides={})=>{const f=new FormData();for(const [k,v] of Object.entries({transacao_id:itemId('Milho'),estoque_id:cornStock,quantidade:'100',data_recebimento:today,confirmacao:'sim',documento_digital:'sim',...overrides}))f.set(k,v);return f;};
+async function receive(overrides={}){try{await action(makeForm(overrides));throw Error('Expected redirect');}catch(e){if(!e.path)throw e;return e.path;}}
+delete process.env.FISCAL_DOCUMENTS_ENABLED;
+assert.equal(await receive(),'/painel/estoque?erro=recebimento');assert.equal(receiptRPCs,0);
+process.env.FISCAL_DOCUMENTS_ENABLED='true';
+for(const bad of [{confirmacao:''},{quantidade:'0'},{quantidade:'1.0001'},{transacao_id:'invalid'}])assert.equal(await receive(bad),'/painel/estoque?erro=recebimento-dados');
+assert.equal(receiptRPCs,0);
+assert.equal(await receive({quantidade:'50'}),'/painel/estoque?erro=recebimento-dados');
+assert.equal(await receive(),'/painel/estoque?salvo=1');
+assert.ok(revalidated.includes('/painel/financeiro')&&revalidated.includes('/painel/notas/historico'));
+assert.equal(await receive(),'/painel/estoque?erro=recebimento-duplicado');
+const soyForm={transacao_id:itemId('Soja'),estoque_id:soyStock,quantidade:'20'};
+assert.equal(await receive(soyForm),'/painel/estoque?erro=recebimento-dados');
+assert.equal(await receive({...soyForm,conversao_id:pack}),'/painel/estoque?salvo=1');
+assert.equal(await receive({...soyForm,conversao_id:pack}),'/painel/estoque?erro=recebimento-duplicado');
+assert.equal(psql('select count(*) from public.movimentacoes_estoque;').stdout.trim(),'2');
+const balances=psql("select json_agg(json_build_array(quantidade_atual,custo_medio) order by id) from public.estoque where id in ("+[cornStock,soyStock].map(quote).join(',')+");").stdout.trim();
+assert.deepEqual(JSON.parse(balances),[[200,1.85],[20,4]]);
+assert.equal(psql('select count(*)||\'|\'||sum(valor) from public.transacoes;').stdout.trim(),originalTransactions);
+forceReceipt={data:null,error:null};assert.equal(await receive(),'/painel/estoque?erro=recebimento');forceReceipt=null;
+console.log('FISCAL_RECEIPT_ACTION_SQL_QA PASS actual server action and protected PostgreSQL receipt RPC, precision, gate, confirmation, packaging, duplicate and no extra expense');

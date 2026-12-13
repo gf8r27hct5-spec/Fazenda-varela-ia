@@ -328,13 +328,14 @@ export async function saveFiscalPackagingRule(form:FormData){
 
 export async function receiveStockPurchase(form:FormData){
  const {db,id}=await context(),transaction=field(form,'transacao_id'),stock=field(form,'estoque_id'),qty=amount(form,'quantidade'),day=field(form,'data_recebimento');
- if(!uuid(transaction)||!uuid(stock)||!Number.isFinite(qty)||qty<=0||!validDate(day)||field(form,'confirmacao')!=='sim')redirect('/painel/estoque?erro=recebimento-dados');
+ if(!uuid(transaction)||!uuid(stock)||!Number.isFinite(qty)||qty<=0||qty>100000000||Math.abs(qty*1000-Math.round(qty*1000))>0.00001||!validDate(day)||field(form,'confirmacao')!=='sim')redirect('/painel/estoque?erro=recebimento-dados');
  if(field(form,'documento_digital')==='sim'&&process.env.FISCAL_DOCUMENTS_ENABLED!=='true')redirect('/painel/estoque?erro=recebimento');
  const conversion=field(form,'conversao_id');
  if(conversion&&(!uuid(conversion)||field(form,'documento_digital')!=='sim'||process.env.FISCAL_DOCUMENTS_ENABLED!=='true'))redirect('/painel/estoque?erro=recebimento-dados');
  const args={p_fazenda:id,p_transacao:transaction,p_estoque:stock,p_quantidade:qty,p_data:day};
- const {error}=conversion?await db.rpc('receber_compra_estoque_embalagem',{...args,p_conversao:conversion}):await db.rpc('receber_compra_estoque',args);
+ const {data,error}=conversion?await db.rpc('receber_compra_estoque_embalagem',{...args,p_conversao:conversion}):await db.rpc('receber_compra_estoque',args);
  if(error){const reason=error.message.includes('já recebida')?'recebimento-duplicado':error.message.includes('saldo anterior')?'recebimento-custo':error.code==='22023'||error.message.includes('data')?'recebimento-dados':'recebimento';redirect('/painel/estoque?erro='+reason);}
+ if(!data||typeof data.saldo!=='number'||!Number.isFinite(data.saldo)||data.saldo<=0||typeof data.custo_medio!=='number'||!Number.isFinite(data.custo_medio)||data.custo_medio<0)redirect('/painel/estoque?erro=recebimento');
  revalidatePath('/painel/notas/historico');revalidatePath('/painel/financeiro');
  done('estoque')
 }
