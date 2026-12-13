@@ -11,6 +11,7 @@ create unique index qa_note_identity on public.transacoes(fazenda_id,nota_identi
 \ir prototipo-conversoes-embalagem-nao-aplicar.sql
 -- Load the exact protected receipt definitions extracted by CI; no write grants to the authenticated role.
 \i :receipt_functions
+\ir prototipo-duplicidade-compra-nao-aplicar.sql
 insert into public.fazendas(id,nome,proprietario_id) values('10000000-0000-4000-8000-000000000001','QA','20000000-0000-4000-8000-000000000001'),('10000000-0000-4000-8000-000000000002','QA B','20000000-0000-4000-8000-000000000002');
 insert into public.centros_custo values('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Corte',true);
 select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
@@ -54,6 +55,46 @@ do $$begin
  if (select count(*) from public.notas_fiscais where origem='offline')<>1 then raise exception 'offline provenance missing';end if;
 end $$;
 do $$begin if (select count(*) from public.notas_fiscais)<>1 or (select count(*) from public.itens_nota_fiscal)<>2 or (select sum(valor) from public.transacoes)<>250 or (select count(*) from offline_internal.notas_recibos)<>1 then raise exception 'ledger mismatch';end if;end $$;
+-- After the original receipt assertions, test both directions and atomic rollback.
+-- Synthetic grants are only for testing the direct manual writer as authenticated.
+grant insert,update on public.transacoes to authenticated;
+set local role authenticated;
+do $$
+declare f uuid:='10000000-0000-4000-8000-000000000001';c uuid:='30000000-0000-4000-8000-000000000001';d date:=(now() at time zone 'America/Belem')::date;items jsonb;manual_id uuid;before_count int;before_notes int;before_total numeric;r jsonb;
+begin
+ select count(*),sum(valor) into before_count,before_total from public.transacoes where fazenda_id=f;
+ select count(*) into before_notes from public.notas_fiscais where fazenda_id=f;
+ begin
+  insert into public.transacoes(fazenda_id,tipo,status,valor,origem,data_competencia,fornecedor_cliente) values(f,'despesa','pago',250,'manual',d,' QA   fornecedor ');
+  raise exception 'manual duplicate full total accepted';
+ exception when unique_violation then null;end;
+ begin
+  insert into public.transacoes(fazenda_id,tipo,status,valor,origem,data_competencia,fornecedor_cliente) values(f,'despesa','pago',170,'manual',d,null);
+  raise exception 'manual duplicate fiscal item accepted';
+ exception when unique_violation then null;end;
+ insert into public.transacoes(fazenda_id,tipo,status,valor,origem,data_competencia,fornecedor_cliente) values(f,'despesa','pago',250,'manual',d,'Outro fornecedor') returning id into manual_id;
+ -- A different supplier can have the same total. Existing manual purchase then blocks central note.
+ items:=jsonb_build_array(jsonb_build_object('descricao','Compra A','categoria','Racao','centro_custo_id',c,'valor_centavos',10000,'destino','venda','quantidade',1,'unidade','kg'),jsonb_build_object('descricao','Compra B','categoria','Racao','centro_custo_id',c,'valor_centavos',15000,'destino','venda','quantidade',1,'unidade','kg'));
+ begin
+  perform public.registrar_nota_fiscal(f,null,repeat('a',64),null,'Outro fornecedor','2',d,d+7,null,'pendente',25000,items,'foto');
+  raise exception 'central duplicate full total accepted';
+ exception when unique_violation then null;end;
+ -- A single matching manual item also blocks an otherwise different document total.
+ insert into public.transacoes(fazenda_id,tipo,status,valor,origem,data_competencia,fornecedor_cliente) values(f,'despesa','pago',150,'manual',d,'Terceiro fornecedor');
+ begin
+  perform public.registrar_nota_fiscal(f,null,repeat('b',64),null,'Terceiro fornecedor','3',d,d+7,null,'pendente',25000,items,'xml');
+  raise exception 'unexpected success';
+ exception when invalid_parameter_value then null;end;
+ begin
+  perform public.registrar_nota_fiscal(f,null,repeat('b',64),null,'Terceiro fornecedor','3',d,d+7,null,'pendente',25000,items,'foto');
+  raise exception 'central duplicate item accepted';
+ exception when unique_violation then null;end;
+ if (select count(*) from public.transacoes where fazenda_id=f)<>before_count+2 or (select sum(valor) from public.transacoes where fazenda_id=f)<>before_total+400 or (select count(*) from public.notas_fiscais where fazenda_id=f)<>before_notes then raise exception 'partial duplicate write';end if;
+ update public.transacoes set status='cancelado' where id=manual_id;
+ perform public.registrar_nota_fiscal(f,null,repeat('a',64),null,'Outro fornecedor','2',d,d+7,null,'pendente',25000,items,'foto');
+end $$;
+reset role;
 rollback;
+\echo OFFLINE_PURCHASE_DUPLICATE_QA PASS
 \echo OFFLINE_NOTE_SQL_QA PASS
 \echo OFFLINE_NOTE_STOCK_INTEGRATION_QA PASS

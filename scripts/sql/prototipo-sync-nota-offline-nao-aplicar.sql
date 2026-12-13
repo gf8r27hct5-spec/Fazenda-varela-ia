@@ -40,7 +40,7 @@ begin
  -- Existing atomic fiscal writer owns the item and transaction links. No extra financial entry or stock receipt.
  begin
  n:=private.registrar_nota_fiscal(f,chave,h,null,fornecedor,numero,d,venc,pago,st,total,itens,'offline');
- exception when unique_violation then return jsonb_build_object('id',o,'status','conflito','motivo','documento_semelhante');end;
+ exception when unique_violation then return jsonb_build_object('id',o,'status','conflito','motivo',case when sqlerrm='Possível duplicidade com despesa manual' then 'despesa_semelhante' else 'documento_semelhante' end);end;
  insert into offline_internal.notas_recibos values(f,o,u,p,n);
  return jsonb_build_object('id',o,'status','confirmado','nota_id',n,'reenvio',false);
 end $$;
