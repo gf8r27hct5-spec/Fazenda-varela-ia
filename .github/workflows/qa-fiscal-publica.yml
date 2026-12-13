@@ -87,3 +87,8 @@ jobs:
           createdb fazenda_offline_api_qa
           PGDATABASE=fazenda_offline_api_qa node scripts/offline-sync-api-sql-test.mjs
           dropdb fazenda_offline_api_qa
+      - name: Testar sincronização de leite em banco descartável
+        run: |
+          createdb fazenda_offline_milk_qa
+          psql -v ON_ERROR_STOP=1 -d fazenda_offline_milk_qa -f scripts/sql/qa-sync-leite-offline.sql
+          dropdb fazenda_offline_milk_qa
