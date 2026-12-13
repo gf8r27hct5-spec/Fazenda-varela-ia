@@ -21,3 +21,7 @@ for(const [i,s] of days.entries()){
  if(i===29){assert.equal(r.revenue,16477500);assert.equal(r.expense,14960000);assert.equal(r.result,1517500);assert.equal(r.cashNet,-14282500);assert.equal(r.payable,40000);assert.equal(r.receivable,15840000);assert.equal(r.grossPayments,15170000);assert.equal(r.reversedPayments,250000);}
 }
 console.log('MONTH_REPORT_HEALTH_QA PASS 30 persisted snapshots, actual settlement report, gross/net cash and sanitary alert dates');
+
+const sample={id:'test',animal_id:'a',tipo:'medicamento',produto:'QA',data_manejo:'2026-11-01',carencia_dias:7};
+assert.equal(healthAlerts([sample],'2026-11-20').withdrawal.length,1);assert.equal(healthAlerts([{...sample,data_fim_carencia:'2026-11-05'}],'2026-11-20').withdrawal.length,1);assert.equal(healthAlerts([{...sample,data_fim_carencia:'2026-11-08'}],'2026-11-08').withdrawal.length,1);assert.equal(healthAlerts([{...sample,data_fim_carencia:'2026-11-08'}],'2026-11-09').withdrawal.length,0);assert.equal(healthAlerts([sample],'2026-10-31').withdrawal.length,0);
+console.log('HEALTH_WITHDRAWAL_QA PASS missing, inconsistent, inclusive, expired and future dates');

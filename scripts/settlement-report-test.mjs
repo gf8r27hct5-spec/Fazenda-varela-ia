@@ -16,3 +16,6 @@ const leite=settlementReport(ledger,'2026-12-01','2026-12-31','leite');assert.eq
 const unknown=settlementReport(ledger,'2026-12-01','2026-12-31','sem-centro',['corte','leite']);assert.equal(unknown.expense,10000);assert.equal(unknown.undated,1);
 assert.throws(()=>settlementReport(ledger,'2026-12-31','2026-12-01'));
 console.log('SETTLEMENT_REPORT_QA: PASS (23 assertions)');
+
+const empty=settlementReport(settlementProjection([],[]),'2026-12-01','2026-12-31');assert.equal(empty.reversedPayments,0);assert.equal(empty.reversedReceipts,0);assert.equal(empty.cashNet,0);
+console.log('SETTLEMENT_ZERO_QA PASS');

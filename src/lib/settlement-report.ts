@@ -13,5 +13,5 @@ export function settlementReport(ledger:Ledger,start:string,end:string,center='g
  const due=open.filter(r=>inPeriod(r.data_vencimento));
  const grossCash=cash.filter(r=>r.estorno!==true),reverseCash=cash.filter(r=>r.estorno===true);
  const revenue=sum(competence,'receita'),expense=sum(competence,'despesa'),cashIn=sum(cash,'receita'),cashOut=sum(cash,'despesa');
- return {revenue,expense,result:revenue-expense,cashIn,cashOut,cashNet:cashIn-cashOut,grossReceipts:sum(grossCash,'receita'),grossPayments:sum(grossCash,'despesa'),reversedReceipts:-sum(reverseCash,'receita'),reversedPayments:-sum(reverseCash,'despesa'),payable:sum(open,'despesa'),receivable:sum(open,'receita'),duePayable:sum(due,'despesa'),dueReceivable:sum(due,'receita'),undated:ledger.competence.filter(r=>matches(r)&&r.status==='pago'&&!r.data_pagamento).length};
+ return {revenue,expense,result:revenue-expense,cashIn,cashOut,cashNet:cashIn-cashOut,grossReceipts:sum(grossCash,'receita'),grossPayments:sum(grossCash,'despesa'),reversedReceipts:Math.abs(sum(reverseCash,'receita')),reversedPayments:Math.abs(sum(reverseCash,'despesa')),payable:sum(open,'despesa'),receivable:sum(open,'receita'),duePayable:sum(due,'despesa'),dueReceivable:sum(due,'receita'),undated:ledger.competence.filter(r=>matches(r)&&r.status==='pago'&&!r.data_pagamento).length};
 }

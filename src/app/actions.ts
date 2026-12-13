@@ -224,6 +224,7 @@ export async function createExitRecord(form:FormData){
   const data=Object.fromEntries(keys.map(key=>[key,field(form,key)]));
   if(!/^\d{4}-\d{2}-\d{2}$/.test(data.data_saida)||['valor_venda','frete','outras_despesas'].some(k=>data[k]&&(!Number.isFinite(Number(data[k]))||Number(data[k])<0)))redirect(`/animais/${animal}?aba=saida&erro=saida`);
   const {error}=await db.rpc('registrar_saida_corte',{p_animal_id:animal,p_dados:data});
+  if(error?.code==='22023'&&error.message==='Saída bloqueada: carência sanitária vigente ou incompleta')redirect(`/animais/${animal}?aba=saida&erro=carencia`);
   if(error)redirect(`/animais/${animal}?aba=saida&erro=saida`);
   revalidatePath('/painel');revalidatePath('/painel/rebanho');revalidatePath('/painel/financeiro');
   if(owned.lote_id)revalidatePath(`/lotes/${owned.lote_id}`);

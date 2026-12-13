@@ -1,6 +1,6 @@
 export type Animal = { id: string; identificacao: string; data_entrada?: string | null; peso_entrada?: number | null; peso_atual?: number | null; valor_compra?: number | null; status?: string; lote_id?: string | null };
 export type Weight = { animal_id?: string | null; data_pesagem: string; peso_kg: number; observacoes?: string | null; responsavel?: string | null };
-export type Health = { id: string; animal_id: string | null; tipo: string; produto: string | null; data_manejo: string; proxima_data?: string | null; data_fim?: string | null; data_fim_carencia?: string | null };
+export type Health = { id: string; animal_id: string | null; tipo: string; produto: string | null; data_manejo: string; proxima_data?: string | null; data_fim?: string | null; data_fim_carencia?: string | null; carencia_dias?: number | null };
 export type Exit = { animal_id: string; lote_id?: string | null; data_saida: string; tipo: string; peso_final?: number | null; rendimento_carcaca?: number | null; valor_venda: number; frete: number; outras_despesas: number };
 const n = (value: number | string | null | undefined) => value == null ? null : Number(value);
 export function daysBetween(start?: string | null, end?: string | null) {
@@ -43,11 +43,16 @@ export function lotWeights(animals: Animal[], rows: Weight[]) {
   });
   return {total,average:total!=null ? total/known.length : null,known:known.length,recent,stale:active.length-recent,gmd:gmDs.length?gmDs.reduce((a,b)=>a+b,0)/gmDs.length:null,chart};
 }
+export function withdrawalBlockers(rows: Health[], day=brazilToday()){
+ const valid=(s:unknown):s is string=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T12:00:00Z'))&&new Date(s+'T12:00:00Z').toISOString().slice(0,10)===s;
+ if(!valid(day))return [];
+ return rows.filter(x=>valid(x.data_manejo)&&x.data_manejo<=day&&((valid(x.data_fim_carencia)&&x.data_fim_carencia>=day)||(Number(x.carencia_dias)>0&&(!valid(x.data_fim_carencia)||Number(daysBetween(x.data_manejo,x.data_fim_carencia))<Number(x.carencia_dias)))));
+}
 export function healthAlerts(rows: Health[], today=brazilToday()) {
   const soon=new Date(Date.parse(`${today}T12:00:00Z`)+7*86400000).toISOString().slice(0,10);
   return {next:rows.filter(x=>x.data_manejo<=today && x.proxima_data && x.proxima_data>=today && x.proxima_data<=soon), overdue:rows.filter(x=>x.data_manejo<=today && x.proxima_data && x.proxima_data<today),
     ongoing:rows.filter(x=>x.tipo==='medicamento' && x.data_manejo<=today && x.data_fim && x.data_fim>=today),
-    withdrawal:rows.filter(x=>x.data_fim_carencia && x.data_manejo<=today && x.data_fim_carencia>=today)};
+    withdrawal:withdrawalBlockers(rows,today)};
 }
 export function exitEconomics(animal: Animal, exit: Exit, costs: {tipo: string;valor: number;origem?: string | null; status?:string|null; aquisicao_animal?:boolean|null; destino_custo_venda?:string|null}[], selectedOnly=false) {
   const initial=n(animal.peso_entrada), final=n(exit.peso_final), gain=initial!=null&&final!=null?final-initial:null;
