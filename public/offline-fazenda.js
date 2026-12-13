@@ -349,7 +349,7 @@ function renderNotes(){
  if(centers.some(c=>c.id===selected))$('note-center').value=selected;
  $('note-day').max=farmDay();if(!$('note-day').value)$('note-day').value=farmDay();
  $('note-pending').textContent=rows.length+' documento(s) local(is) · '+brl(rows.reduce((a,d)=>a+d.total_centavos,0))+' aguardando revisão.';
- $('note-drafts').replaceChildren(...rows.map(d=>{const li=document.createElement('li');li.textContent=d.fornecedor+' · '+d.data_emissao+' · '+d.descricao+' · '+brl(d.total_centavos)+' · '+(d.chave?'Chave '+d.chave:'Sem chave')+' · '+(d.status==='pago'?'Pago':'A pagar em '+d.vencimento)+' · '+(d.centro_nome||'Sem centro')+' · '+expenseDestinations[d.destino_custo_venda]+' · '+(d.conflict?'Revisão necessária: '+noteReason(d.conflict):d.envioIniciado?'Envio iniciado — repetir sem alterar':noteReady(d,data)?'Pronto para envio':'Não lançado — detalhe e classifique');const detail=document.createElement('p');detail.textContent=Array.isArray(d.itens)&&d.itens.length?d.itens.length+' item(ns) detalhado(s)':'Resumo sem itens detalhados';const b=document.createElement('button');b.type='button';b.textContent='Detalhar itens';b.dataset.noteId=d.id;b.disabled=busy;b.addEventListener('click',()=>editNoteItems(d.id));li.append(detail);if(!d.envioIniciado&&!d.conflict)li.append(b);if(d.conflict){const review=document.createElement('button');review.type='button';review.textContent='Revisar conflito da nota';review.disabled=busy;review.addEventListener('click',()=>reviewNote(d.id));li.append(review);}if(Array.isArray(d.itens)&&d.itens.length){const list=document.createElement('ul');for(const i of d.itens){const item=document.createElement('li');item.textContent=i.descricao+' · '+(i.quantidade===null?'Quantidade não informada':feedQuantity(i.quantidade)+' '+i.unidade)+' · '+brl(i.valor_centavos)+' · '+(i.centro_nome||'Sem centro')+' · '+expenseDestinations[i.destino_custo_venda];list.append(item);}li.append(list);}return li;}));
+ $('note-drafts').replaceChildren(...rows.map(d=>{const li=document.createElement('li');li.textContent=d.fornecedor+' · '+d.data_emissao+' · '+d.descricao+' · '+brl(d.total_centavos)+' · '+(d.chave?'Chave '+d.chave:'Sem chave')+' · '+(d.status==='pago'?'Pago':'A pagar em '+d.vencimento)+' · '+(d.centro_nome||'Sem centro')+' · '+expenseDestinations[d.destino_custo_venda]+' · '+(d.conflict?'Revisão necessária: '+noteReason(d.conflict):d.envioIniciado?'Envio iniciado — repetir sem alterar':noteReady(d,data)?'Pronto para envio':'Não lançado — detalhe e classifique');const detail=document.createElement('p');detail.textContent=Array.isArray(d.itens)&&d.itens.length?d.itens.length+' item(ns) detalhado(s)':'Resumo sem itens detalhados';const b=document.createElement('button');b.type='button';b.textContent='Detalhar itens';b.dataset.noteId=d.id;b.disabled=busy;b.addEventListener('click',()=>editNoteItems(d.id));li.append(detail);if(!d.envioIniciado&&!d.conflict)li.append(b);if(d.conflict){const review=document.createElement('button');review.type='button';review.textContent='Revisar conflito da nota';review.disabled=busy;review.addEventListener('click',()=>reviewNote(d.id));li.append(review);if(d.chave&&d.conflict==='documento_semelhante'&&!d.revisao){const distinct=document.createElement('button');distinct.type='button';distinct.textContent='Conferir compra com chave diferente';distinct.disabled=busy;distinct.addEventListener('click',()=>reviewDistinctNote(d.id));li.append(distinct);}}if(Array.isArray(d.itens)&&d.itens.length){const list=document.createElement('ul');for(const i of d.itens){const item=document.createElement('li');item.textContent=i.descricao+' · '+(i.quantidade===null?'Quantidade não informada':feedQuantity(i.quantidade)+' '+i.unidade)+' · '+brl(i.valor_centavos)+' · '+(i.centro_nome||'Sem centro')+' · '+expenseDestinations[i.destino_custo_venda];list.append(item);}li.append(list);}return li;}));
  $('note-reviewed').replaceChildren(...(data.noteReviewed||[]).map(d=>{const li=document.createElement('li');li.textContent=noteDescription(d)+' · '+(d.resolution==='confirmado'?'Confirmado no financeiro':'Encerrado localmente após revisão');return li;}));
  $('notes').hidden=false;connection();
 }
@@ -456,7 +456,7 @@ async function synchronizeNotes(){
     const next=await seal(updated,k,previous.salt);await write(next,previous);data=updated;previous=next;show(data,k,next,g);
    }
    if(g!==generation||document.hidden)return;
-   const documento={modo_fiscal:draft.modo_fiscal,chave:draft.chave,fornecedor:draft.fornecedor,numero_documento:draft.numero_documento,data_emissao:draft.data_emissao,status:draft.status,vencimento:draft.vencimento,pagamento:draft.pagamento,total_centavos:draft.total_centavos,itens:draft.itens.map(i=>({descricao:i.descricao,categoria:i.categoria,centro_custo_id:i.centro_custo_id,destino:i.destino_custo_venda,valor_centavos:i.valor_centavos,quantidade:i.quantidade,unidade:i.unidade}))};
+   const documento={modo_fiscal:draft.modo_fiscal,chave:draft.chave,fornecedor:draft.fornecedor,numero_documento:draft.numero_documento,data_emissao:draft.data_emissao,status:draft.status,vencimento:draft.vencimento,pagamento:draft.pagamento,total_centavos:draft.total_centavos,itens:draft.itens.map(i=>({descricao:i.descricao,categoria:i.categoria,centro_custo_id:i.centro_custo_id,destino:i.destino_custo_venda,valor_centavos:i.valor_centavos,quantidade:i.quantidade,unidade:i.unidade})),...(draft.revisao?{revisao:draft.revisao}:{})};
    let response,result;
    try{response=await fetch('/api/offline/notas',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner:data.owner,farm:data.farm.id,id:draft.id,documento}),signal:AbortSignal.timeout(20000)});result=await response.json();}
    catch{feedback('Envio interrompido. Pendências preservadas; repita o envio sem alterar os dados.');return;}
@@ -468,6 +468,20 @@ async function synchronizeNotes(){
    if(!ok){feedback('Conflito: '+noteReason(result.motivo)+'. Confira o histórico fiscal antes de prosseguir.');return;}confirmed++;
   }
   feedback(confirmed+' nota(s) confirmada(s) no financeiro. '+(data.noteDrafts||[]).length+' documento(s) ainda no aparelho. Receba fisicamente os produtos no estoque online.');
+ });
+}
+async function reviewDistinctNote(id){
+ if(busy||!snapshot||!vault||!unlockedKey||!navigator.onLine)return;
+ const draft=(snapshot.noteDrafts||[]).find(d=>d.id===id&&d.chave&&d.conflict==='documento_semelhante'&&!d.revisao);if(!draft)return;
+ const key=prompt('Consulte o histórico fiscal online. Digite a chave de 44 posições da outra nota que você conferiu. Não use a chave desta nota.');if(!key)return;
+ const parsed=offlineFiscal.parseFiscalReference(key);
+ if(!parsed||parsed.key===draft.chave){status('A outra nota deve ter chave fiscal válida e diferente.');return;}
+ const reason=prompt('Explique por que são compras diferentes (15 a 500 caracteres). Não informe dados bancários ou senhas.');
+ if(!reason||reason.trim().length<15||reason.length>500){status('Informe uma justificativa válida. Pendência preservada.');return;}
+ if(!confirm('Conferi os documentos originais: são compras distintas. A justificativa será auditada; a mesma chave continuará bloqueada.'))return;
+ await run(async()=>{const data=snapshot,k=unlockedKey,previous=vault,g=generation;
+  const updated={...data,noteDrafts:data.noteDrafts.map(d=>d.id===id?{...d,conflict:null,revisao:{chave_comparada:parsed.key,justificativa:reason.trim()}}:d)};
+  const next=await seal(updated,k,previous.salt);await write(next,previous);show(updated,k,next,g);if(g===generation)status('Revisão guardada. Envie a nota novamente para validação oficial.');
  });
 }
 async function reviewNote(id){

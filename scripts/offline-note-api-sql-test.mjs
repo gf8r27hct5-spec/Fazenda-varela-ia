@@ -82,3 +82,19 @@ assert.deepEqual(JSON.parse(otherReview.stdout.split('\n').find(l=>l.startsWith(
 const external=psql(prefix()+reviewSql('10000000-0000-4000-8000-000000000002',doc.fornecedor,25000)+"commit;",true);
 assert.notEqual(external.status,0);assert.match(external.stderr,/42501/);
 console.log('PURCHASE_REVIEW_QA PASS document and item candidates, supplier distinction and farm isolation');
+
+const fiscalKey=num=>{const base='15'+today.slice(2,4)+today.slice(5,7)+'12345678000195'+'55'+'001'+String(num).padStart(9,'0')+'1'+'12345678';return base+fiscal.fiscalCheckDigit(base);};
+const keyed={...doc,modo_fiscal:'com_chave',chave:fiscalKey(131),fornecedor:'Fornecedor chaves distintas QA',numero_documento:'131'},keyed2={...keyed,chave:fiscalKey(132),numero_documento:'132'};
+const p1={...payload,id:'40000000-0000-4000-8000-000000000031',documento:keyed},p2={...payload,id:'40000000-0000-4000-8000-000000000032',documento:keyed2};
+assert.equal((await request(p1)).body.status,'confirmado');
+assert.equal((await request(p2)).body.motivo,'documento_semelhante');
+const review={chave_comparada:keyed.chave,justificativa:'Conferi os originais: duas compras e entregas distintas.'};
+assert.equal((await request({...p2,documento:{...keyed2,revisao:{...review,chave_comparada:fiscalKey(133)}}})).body.motivo,'documento_semelhante');
+const revised={...p2,documento:{...keyed2,revisao:review}},k2=await request(revised);
+assert.equal(k2.body.status,'confirmado');assert.equal(k2.body.reenvio,false);assert.deepEqual((await request(revised)).body,{...k2.body,reenvio:true});
+assert.equal((await request({...revised,id:'40000000-0000-4000-8000-000000000033'})).body.motivo,'documento_semelhante');
+assert.equal((await request({...revised,documento:{...keyed2,revisao:{...review,justificativa:'Justificativa alterada depois do envio.'}}})).body.motivo,'identificador_reutilizado');
+assert.equal(psql('select count(*) from offline_internal.notas_revisoes_distintas;').stdout.trim(),'1');
+assert.equal(Number(psql("select sum(valor) from public.transacoes where fornecedor_cliente="+quote(keyed.fornecedor)+";").stdout.trim()),500);
+const privateRead=psql(prefix()+'select * from offline_internal.notas_revisoes_distintas;commit;',true);assert.match(privateRead.stderr,/42501/);
+console.log('DISTINCT_KEY_REVIEW_QA PASS distinct keys, justification, exact replay and private audit');
