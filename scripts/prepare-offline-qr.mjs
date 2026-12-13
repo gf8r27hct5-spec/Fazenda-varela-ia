@@ -10,3 +10,11 @@ if(!source.includes('jsQR'))throw Error('Invalid jsQR browser bundle');
 await writeFile(new URL('../public/offline-jsqr.js',import.meta.url),source);
 await writeFile(new URL('../public/offline-jsqr.LICENSE.txt',import.meta.url),license);
 console.log('OFFLINE_QR_ASSET_READY');
+
+// Compile the same audited TypeScript modules used by the online form into a self-contained browser script.
+const ts=(await import('typescript')).default;
+const compile=async name=>ts.transpileModule(await readFile(new URL('../src/lib/'+name+'.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const keyCode=await compile('fiscal-key'),xmlCode=await compile('fiscal-xml');
+const bundle='(function(){"use strict";const key={exports:{}},xml={exports:{}};\n(function(exports,require,module){\n'+keyCode+'\n})(key.exports,()=>{throw Error("Unexpected dependency")},key);\n(function(exports,require,module){\n'+xmlCode+'\n})(xml.exports,n=>{if(n!=="./fiscal-key")throw Error("Unexpected dependency");return key.exports},xml);\nwindow.offlineFiscalXml=Object.freeze({parse:xml.exports.parseFiscalXml});\n})();\n';
+await writeFile(new URL('../public/offline-fiscal-xml.js',import.meta.url),bundle);
+console.log('OFFLINE_XML_ASSET_READY');

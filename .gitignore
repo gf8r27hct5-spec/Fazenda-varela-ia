@@ -6,3 +6,5 @@ node_modules/
 
 /public/offline-jsqr.js
 /public/offline-jsqr.LICENSE.txt
+
+/public/offline-fiscal-xml.js
