@@ -1,5 +1,5 @@
 -- PROTÓTIPO. NÃO APLICAR EM PRODUÇÃO.
--- Shared purchase guard: central fiscal and manual writers serialize by farm.
+-- Shared purchase guard: central fiscal, manual and AI writers serialize by farm.
 -- Potential duplicates require human review; do not automatically merge or cancel.
 create function private.compra_fornecedor_compativel(a text,b text) returns boolean
 language sql immutable security invoker set search_path='' as $$
@@ -11,7 +11,7 @@ create function private.verificar_nota_compra_manual() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('offline-despesa:'||new.fazenda_id::text,0));
- if exists(select 1 from public.transacoes t where t.fazenda_id=new.fazenda_id and t.tipo='despesa' and t.origem='manual'
+ if exists(select 1 from public.transacoes t where t.fazenda_id=new.fazenda_id and t.tipo='despesa' and t.origem in ('manual','ia')
  and t.status is distinct from 'cancelado' and t.data_competencia=new.data_emissao and t.valor*100=new.total_centavos
  and private.compra_fornecedor_compativel(t.fornecedor_cliente,new.fornecedor))
  then raise exception 'Possível duplicidade com despesa manual' using errcode='23505';end if;
@@ -23,20 +23,21 @@ create trigger nota_compra_manual_guard before insert on public.notas_fiscais fo
 create function private.verificar_transacao_compra_fiscal() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
- if new.tipo is distinct from 'despesa' or new.status='cancelado' or new.origem not in ('manual','foto','importacao') then return new;end if;
+ if new.tipo is distinct from 'despesa' or new.status='cancelado' or new.origem not in ('manual','ia','foto','importacao') then return new;end if;
  if tg_op='UPDATE' then
   if row(old.fazenda_id,old.tipo,old.origem,old.valor,old.data_competencia,old.fornecedor_cliente,old.status='cancelado') is not distinct from row(new.fazenda_id,new.tipo,new.origem,new.valor,new.data_competencia,new.fornecedor_cliente,new.status='cancelado') then return new;end if;
  end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('offline-despesa:'||new.fazenda_id::text,0));
- if new.origem='manual' then
+ if new.origem in ('manual','ia') then
   if exists(select 1 from public.notas_fiscais n where n.fazenda_id=new.fazenda_id and n.data_emissao=new.data_competencia and n.total_centavos=new.valor*100
     and private.compra_fornecedor_compativel(n.fornecedor,new.fornecedor_cliente)
     and exists(select 1 from public.itens_nota_fiscal i join public.transacoes t on t.fazenda_id=i.fazenda_id and t.id=i.transacao_id where i.fazenda_id=n.fazenda_id and i.nota_id=n.id and t.status is distinct from 'cancelado'))
    or exists(select 1 from public.transacoes t where t.fazenda_id=new.fazenda_id and t.id<>new.id and t.tipo='despesa' and t.origem in ('foto','importacao') and t.status is distinct from 'cancelado'
     and t.data_competencia=new.data_competencia and t.valor=new.valor and private.compra_fornecedor_compativel(t.fornecedor_cliente,new.fornecedor_cliente))
   then raise exception 'Possível duplicidade com documento fiscal' using errcode='23505';end if;
+  if exists(select 1 from public.transacoes t where t.fazenda_id=new.fazenda_id and t.id<>new.id and t.tipo='despesa' and t.origem in ('manual','ia') and (new.origem='ia' or t.origem='ia') and t.status is distinct from 'cancelado' and t.data_competencia=new.data_competencia and t.valor=new.valor and private.compra_fornecedor_compativel(t.fornecedor_cliente,new.fornecedor_cliente)) then raise exception 'Possível duplicidade com despesa manual' using errcode='23505';end if;
  else
-  if exists(select 1 from public.transacoes t where t.fazenda_id=new.fazenda_id and t.id<>new.id and t.tipo='despesa' and t.origem='manual' and t.status is distinct from 'cancelado'
+  if exists(select 1 from public.transacoes t where t.fazenda_id=new.fazenda_id and t.id<>new.id and t.tipo='despesa' and t.origem in ('manual','ia') and t.status is distinct from 'cancelado'
     and t.data_competencia=new.data_competencia and t.valor=new.valor and private.compra_fornecedor_compativel(t.fornecedor_cliente,new.fornecedor_cliente))
   then raise exception 'Possível duplicidade com despesa manual' using errcode='23505';end if;
  end if;
@@ -54,7 +55,7 @@ begin
  if p_data is null or p_total is null or p_total not between 1 and 1000000000 or length(coalesce(p_fornecedor,''))>180 then raise exception 'Dados inválidos' using errcode='22023';end if;
  with candidates as (
  select 'transacao'::text as tipo,t.id,t.descricao as descricao,t.fornecedor_cliente as fornecedor,t.valor*100 as centavos,t.status,t.origem,t.data_competencia as data,null::text as numero
- from public.transacoes t where t.fazenda_id=p_fazenda and t.tipo='despesa' and t.status is distinct from 'cancelado' and t.data_competencia=p_data and t.valor*100=p_total and t.origem in ('manual','foto','importacao')
+ from public.transacoes t where t.fazenda_id=p_fazenda and t.tipo='despesa' and t.status is distinct from 'cancelado' and t.data_competencia=p_data and t.valor*100=p_total and t.origem in ('manual','ia','foto','importacao')
  and private.compra_fornecedor_compativel(t.fornecedor_cliente,p_fornecedor)
  union all
  select 'nota'::text,n.id,'Documento fiscal',n.fornecedor,n.total_centavos,'conferir',n.origem,n.data_emissao,n.numero_documento

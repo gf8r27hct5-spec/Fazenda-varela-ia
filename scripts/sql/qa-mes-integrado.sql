@@ -49,6 +49,7 @@ create table public.manejos(id uuid primary key default gen_random_uuid(),fazend
 \ir prototipo-conversoes-embalagem-nao-aplicar.sql
 \i :receipt_functions
 \ir prototipo-duplicidade-compra-nao-aplicar.sql
+\ir qa-mes-ia-bootstrap.sql
 \ir prototipo-sync-despesa-offline-nao-aplicar.sql
 \ir prototipo-sync-pesagem-offline-nao-aplicar.sql
 \ir prototipo-sync-leite-offline-nao-aplicar.sql
@@ -83,7 +84,7 @@ create temp table qa_month_snapshots(dia date,entries jsonb,payments jsonb,rever
 grant insert,select on qa_month_snapshots to authenticated;
 set local role authenticated;
 do $$
-declare f uuid:='10000000-0000-4000-8000-000000000001';l uuid:='40000000-0000-4000-8000-000000000001';s uuid:='50000000-0000-4000-8000-000000000001';plano_uuid uuid:='60000000-0000-4000-8000-000000000001';silo uuid:='70000000-0000-4000-8000-000000000001';c uuid:='30000000-0000-4000-8000-000000000001';g uuid:='30000000-0000-4000-8000-000000000003';start_day date:=(now() at time zone 'America/Belem')::date-29;d date;i int;r jsonb;payload jsonb;op uuid;tid uuid;a record;piq uuid;area uuid:='80000000-0000-4000-8000-000000000001';safra uuid:=gen_random_uuid();colheita uuid:=gen_random_uuid();novo_silo uuid:='70000000-0000-4000-8000-000000000002';adubo_tx uuid;colheita_tx uuid;func uuid:=gen_random_uuid();folha uuid;compra_tx uuid;nota_tx uuid;saida_id uuid;leite_tx uuid;leite_centro uuid:='30000000-0000-4000-8000-000000000002';cow1 uuid:=gen_random_uuid();cow2 uuid:=gen_random_uuid();birth uuid;calf uuid;ids uuid[];manejo_count integer;pag1 uuid:=gen_random_uuid();pag2 uuid:=gen_random_uuid();pag3 uuid:=gen_random_uuid();req1 uuid:=gen_random_uuid();estorno uuid:=gen_random_uuid();cancelado uuid:=gen_random_uuid();
+declare f uuid:='10000000-0000-4000-8000-000000000001';l uuid:='40000000-0000-4000-8000-000000000001';s uuid:='50000000-0000-4000-8000-000000000001';plano_uuid uuid:='60000000-0000-4000-8000-000000000001';silo uuid:='70000000-0000-4000-8000-000000000001';c uuid:='30000000-0000-4000-8000-000000000001';g uuid:='30000000-0000-4000-8000-000000000003';start_day date:=(now() at time zone 'America/Belem')::date-29;d date;i int;r jsonb;payload jsonb;op uuid;tid uuid;a record;piq uuid;area uuid:='80000000-0000-4000-8000-000000000001';safra uuid:=gen_random_uuid();colheita uuid:=gen_random_uuid();novo_silo uuid:='70000000-0000-4000-8000-000000000002';adubo_tx uuid;colheita_tx uuid;func uuid:=gen_random_uuid();folha uuid;compra_tx uuid;nota_tx uuid;saida_id uuid;leite_tx uuid;leite_centro uuid:='30000000-0000-4000-8000-000000000002';cow1 uuid:=gen_random_uuid();cow2 uuid:=gen_random_uuid();birth uuid;calf uuid;ids uuid[];manejo_count integer;pag1 uuid:=gen_random_uuid();pag2 uuid:=gen_random_uuid();pag3 uuid:=gen_random_uuid();req1 uuid:=gen_random_uuid();estorno uuid:=gen_random_uuid();cancelado uuid:=gen_random_uuid();ai_draft uuid;ai_data jsonb;
 begin
  payload:=jsonb_build_object('modo_fiscal','sem_chave','chave',null,'fornecedor','Fornecedor mensal QA','numero_documento','M-001','data_emissao',start_day,'status','pendente','vencimento',start_day+15,'pagamento',null,'total_centavos',400000,'itens',jsonb_build_array(jsonb_build_object('descricao','Concentrado','categoria','Alimentação','centro_custo_id',c,'destino','venda','valor_centavos',400000,'quantidade',2000,'unidade','kg')));
  op:=gen_random_uuid();r:=public.sincronizar_nota_offline(f,op,payload);
@@ -155,6 +156,12 @@ begin
  select id into tid from public.animais where fazenda_id=f and sistema='corte' order by id limit 1;
  begin perform public.registrar_saida_corte(tid,jsonb_build_object('tipo','venda','data_saida',d,'valor_venda',3960));raise exception 'Venda durante carência aceita';exception when invalid_parameter_value then if sqlerrm<>'Saída bloqueada: carência sanitária vigente ou incompleta' then raise;end if;end;
  if not exists(select 1 from public.animais where id=tid and status='ativo') or exists(select 1 from public.saidas_corte where animal_id=tid) then raise exception 'Bloqueio não foi atômico';end if;
+ ai_data:=jsonb_build_object('tipo','venda','data',d,'animal_id',tid,'valor',3960,'quantidade',306);
+ ai_draft:=public.criar_rascunho_ia(f,'voz','Venda fictícia durante carência',ai_data);
+ begin perform public.finalizar_registro_ia(ai_draft,'confirmar',ai_data);raise exception 'IA contornou carência';exception when invalid_parameter_value then if sqlerrm<>'Saída bloqueada: carência sanitária vigente ou incompleta' then raise;end if;end;
+ if not exists(select 1 from public.registros_ia where id=ai_draft and estado='pendente') then raise exception 'IA alterou rascunho após rejeição';end if;
+ perform public.finalizar_registro_ia(ai_draft,'cancelar','{}');
+
  end if;
  if i=10 then
  insert into public.pagamentos_transacao(id,fazenda_id,transacao_id,valor,data_pagamento,chave_requisicao) values(pag1,f,nota_tx,1500,d,req1);
@@ -266,6 +273,7 @@ do $$begin
  if (select count(*) from offline_internal.notas_recibos)<>1 or (select count(*) from offline_internal.consumos_recibos)<>30 or (select count(*) from offline_internal.silagem_recibos)<>30 or (select count(*) from offline_internal.despesas_recibos)<>2 or (select count(*) from private.pesagens_offline_recibos)<>160 then raise exception 'recibos divergentes';end if;
 end $$;
 \echo MONTH_INTEGRATED_DB_QA PASS 30 dates; 40 cattle; 160 beef weighings + 1 calf weighing; 2550 L; 1800 kg concentrate; 24000 kg silage; 15 rotations; 125 active ledger rows + 1 cancelled; 3 payments / 1 reversal; R$164775 revenue, R$149600 expenses, R$15175 accrual and -R$142825 cash; 40 purchases and sales; cohort margin R$29600; agriculture, harvest, salary, 40 health records and 2 births; no duplicated tested entries
+\ir qa-mes-ia-confirmacao.sql
 select 'MONTH_SNAPSHOTS='||jsonb_agg(to_jsonb(s) order by dia)::text from qa_month_snapshots s;
 \if :{?qa_keep_database}
 commit;
