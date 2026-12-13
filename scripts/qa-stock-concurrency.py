@@ -73,3 +73,51 @@ race(fab(f,20),reverse(uid(16),e),'Estoque movimentado ou alterado após fabrica
 assert_eq(snapshot(),dict(ingredient=50,product=100,batches=4,movements=10,reversals=1,expenses=0))
 assert_eq(run(f"select custo_medio from public.estoque where id='{dest}'"),'2.0000')
 print('STOCK_CONCURRENCY_QA: PASS (4 pairs, 8 concurrent calls, actual lock waits, no double debit or expense)')
+
+
+# Exercise consumption reversal and offline synchronization together with the exact
+# recipe/manufacturing reversal schema already loaded above. Minimal fixtures for
+# related modules; no production DB and no claim of full RLS in fixture tables.
+run("""
+create table public.lotes(id uuid primary key,fazenda_id uuid not null references public.fazendas(id),ativo boolean not null);
+create table public.planos_suplementacao(id uuid primary key,fazenda_id uuid not null references public.fazendas(id),lote_id uuid not null references public.lotes(id),inicio date not null,dias integer not null,produto_snapshot jsonb not null);
+create table public.revisoes_destino_alimentacao(fazenda_id uuid not null,consumo_id uuid);
+create table public.fechamentos_recria(fazenda_id uuid not null,lote_id uuid not null,data_saida date not null);
+""")
+load('consumos-suplementacao.sql')
+run("""
+alter table public.consumos_suplementacao add constraint qa_consumo_fazenda_id unique(fazenda_id,id);
+alter table public.consumos_suplementacao add column receita_racao_id uuid,add column destino_custo_venda text not null default 'revisar';
+""")
+source=(SQL/'prototipo-estorno-consumo-nao-aplicar.sql').read_text()
+marker='CREATE OR REPLACE FUNCTION public.exportar_dados_fazenda'
+assert source.count(marker)==1
+# Keep production reversal and trigger definitions unchanged; export function is
+# separately tested and needs tables outside this concurrency fixture.
+run(source.split(marker)[0])
+load('prototipo-sync-consumo-offline-nao-aplicar.sql')
+lot1,lot2,plan1,plan2,old,new,other,rev1,rev2=[uid(i) for i in range(30,39)]
+run(f"""insert into public.lotes values('{lot1}','{farm}',true),('{lot2}','{farm}',true);
+insert into public.planos_suplementacao values('{plan1}','{farm}','{lot1}',{day},30,'{{"estoque_id":"{dest}"}}'),('{plan2}','{farm}','{lot2}',{day},30,'{{"estoque_id":"{dest}"}}');""")
+def consume(op,plan,lot,grams):
+    return f"public.sincronizar_consumo_offline('{farm}','{op}','{plan}','{lot}','{dest}',{day},{grams},10,'QA','venda')"
+def undo(op,consumption):
+    return f"public.estornar_consumo_suplemento('{farm}','{op}','{consumption}','Correção de registro de QA')"
+def feed_state():
+    return json.loads(run(f"""select json_build_object('saldo',(select quantidade_atual from public.estoque where id='{dest}'),'custo',(select custo_medio from public.estoque where id='{dest}'),'originais',(select count(*) from public.consumos_suplementacao),'validos',(select count(*) from public.consumos_suplementacao_validos),'kg_validos',(select coalesce(sum(quantidade_kg),0) from public.consumos_suplementacao_validos),'estornos',(select count(*) from public.estornos_consumo_suplemento),'recibos',(select count(*) from offline_internal.consumos_recibos),'movimentos',(select count(*) from public.movimentacoes_estoque),'despesas',(select count(*) from public.transacoes))"""))
+# Two concurrent identical offline submissions, then two identical reversal requests.
+race(consume(old,plan1,lot1,15000),consume(old,plan1,lot1,15000))
+assert_eq(feed_state(),dict(saldo=85,custo=2,originais=1,validos=1,kg_validos=15,estornos=0,recibos=1,movimentos=11,despesas=0))
+race(undo(rev1,old),undo(rev1,old))
+assert_eq(feed_state(),dict(saldo=100,custo=2,originais=1,validos=0,kg_validos=0,estornos=1,recibos=1,movimentos=12,despesas=0))
+ack=json.loads(call(consume(old,plan1,lot1,15000)))
+assert_eq(ack['motivo'],'registro_alterado_ou_excluido')
+assert_eq(json.loads(call(consume(new,plan1,lot1,12000)))['status'],'confirmado')
+assert_eq(feed_state(),dict(saldo=88,custo=2,originais=2,validos=1,kg_validos=12,estornos=1,recibos=2,movimentos=13,despesas=0))
+# Later consumption wins stock lock; reversing the earlier corrected record
+# must fail rather than resurrecting obsolete quantity/cost.
+race(consume(other,plan2,lot2,10000),undo(rev2,new),'Estoque alterado após consumo')
+assert_eq(feed_state(),dict(saldo=78,custo=2,originais=3,validos=2,kg_validos=22,estornos=1,recibos=3,movimentos=14,despesas=0))
+assert_eq(call(undo(rev1,old)),rev1)
+assert_eq(feed_state(),dict(saldo=78,custo=2,originais=3,validos=2,kg_validos=22,estornos=1,recibos=3,movimentos=14,despesas=0))
+print('OFFLINE_CONSUMPTION_REVERSAL_CONCURRENCY_QA PASS 3 additional lock races; original history retained; stale replay rejected; corrected 12 kg + 10 kg; no expense')
