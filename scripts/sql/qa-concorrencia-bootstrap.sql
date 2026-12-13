@@ -1,10 +1,12 @@
 -- Disposable PostgreSQL ONLY. Minimal synthetic schema for exact production/recipe/reversal RPCs.
 -- Do not run on Supabase or any nonempty database.
 do $$begin
- if current_database()<>'fazenda_concurrency_qa' or to_regclass('public.fazendas') is not null then raise exception 'Banco de QA isolado obrigatório';end if;
+ if current_database() not in ('fazenda_concurrency_qa','fazenda_offline_note_qa') or to_regclass('public.fazendas') is not null then raise exception 'Banco de QA isolado obrigatório';end if;
 end $$;
-create role anon nologin;
-create role authenticated nologin;
+do $begin
+ if not exists(select 1 from pg_roles where rolname='anon') then create role anon nologin;end if;
+ if not exists(select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin;end if;
+end $;
 create schema auth;
 create schema private;
 create function auth.uid() returns uuid language sql stable set search_path='' as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
