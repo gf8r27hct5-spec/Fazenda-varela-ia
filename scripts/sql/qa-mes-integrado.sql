@@ -38,6 +38,9 @@ create table public.manejos(id uuid primary key default gen_random_uuid(),fazend
 \ir adubacao-historico.sql
 \ir safras-silagem.sql
 \ir funcionarios-gerencial.sql
+\ir qa-cancelamento-compromisso.sql
+\ir prototipo-parcelas-nao-aplicar.sql
+\ir prototipo-estorno-nao-aplicar.sql
 \ir prototipo-central-fiscal-nao-aplicar.sql
 \ir prototipo-sync-nota-offline-nao-aplicar.sql
 \ir prototipo-recebimento-fiscal-estoque-nao-aplicar.sql
@@ -76,7 +79,7 @@ select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001'
 insert into public.movimentos_silagem(id,fazenda_id,silo_id,tipo,data_movimento,quantidade_kg) values(gen_random_uuid(),'10000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001','saldo_inicial',(now() at time zone 'America/Belem')::date-30,30000);
 set local role authenticated;
 do $$
-declare f uuid:='10000000-0000-4000-8000-000000000001';l uuid:='40000000-0000-4000-8000-000000000001';s uuid:='50000000-0000-4000-8000-000000000001';p uuid:='60000000-0000-4000-8000-000000000001';silo uuid:='70000000-0000-4000-8000-000000000001';c uuid:='30000000-0000-4000-8000-000000000001';g uuid:='30000000-0000-4000-8000-000000000003';start_day date:=(now() at time zone 'America/Belem')::date-29;d date;i int;r jsonb;payload jsonb;op uuid;tid uuid;a record;piq uuid;area uuid:='80000000-0000-4000-8000-000000000001';safra uuid:=gen_random_uuid();colheita uuid:=gen_random_uuid();novo_silo uuid:='70000000-0000-4000-8000-000000000002';adubo_tx uuid;colheita_tx uuid;func uuid:=gen_random_uuid();folha uuid;compra_tx uuid;nota_tx uuid;saida_id uuid;leite_tx uuid;leite_centro uuid:='30000000-0000-4000-8000-000000000002';cow1 uuid:=gen_random_uuid();cow2 uuid:=gen_random_uuid();birth uuid;calf uuid;ids uuid[];manejo_count integer;
+declare f uuid:='10000000-0000-4000-8000-000000000001';l uuid:='40000000-0000-4000-8000-000000000001';s uuid:='50000000-0000-4000-8000-000000000001';p uuid:='60000000-0000-4000-8000-000000000001';silo uuid:='70000000-0000-4000-8000-000000000001';c uuid:='30000000-0000-4000-8000-000000000001';g uuid:='30000000-0000-4000-8000-000000000003';start_day date:=(now() at time zone 'America/Belem')::date-29;d date;i int;r jsonb;payload jsonb;op uuid;tid uuid;a record;piq uuid;area uuid:='80000000-0000-4000-8000-000000000001';safra uuid:=gen_random_uuid();colheita uuid:=gen_random_uuid();novo_silo uuid:='70000000-0000-4000-8000-000000000002';adubo_tx uuid;colheita_tx uuid;func uuid:=gen_random_uuid();folha uuid;compra_tx uuid;nota_tx uuid;saida_id uuid;leite_tx uuid;leite_centro uuid:='30000000-0000-4000-8000-000000000002';cow1 uuid:=gen_random_uuid();cow2 uuid:=gen_random_uuid();birth uuid;calf uuid;ids uuid[];manejo_count integer;pag1 uuid:=gen_random_uuid();pag2 uuid:=gen_random_uuid();pag3 uuid:=gen_random_uuid();req1 uuid:=gen_random_uuid();estorno uuid:=gen_random_uuid();cancelado uuid:=gen_random_uuid();
 begin
  payload:=jsonb_build_object('modo_fiscal','sem_chave','chave',null,'fornecedor','Fornecedor mensal QA','numero_documento','M-001','data_emissao',start_day,'status','pendente','vencimento',start_day+15,'pagamento',null,'total_centavos',400000,'itens',jsonb_build_array(jsonb_build_object('descricao','Concentrado','categoria','Alimentação','centro_custo_id',c,'destino','venda','valor_centavos',400000,'quantidade',2000,'unidade','kg')));
  op:=gen_random_uuid();r:=public.sincronizar_nota_offline(f,op,payload);
@@ -144,9 +147,33 @@ begin
  if manejo_count<>40 then raise exception 'Manejo não conciliado';end if;
  begin perform public.registrar_manejo_corte(l,ids||gen_random_uuid(),jsonb_build_object('tipo','vacina','produto','QA inválido','data_manejo',d));raise exception 'Animal inválido aceito';exception when raise_exception then if sqlerrm<>'Animal não pertence ao lote ou está inativo' then raise;end if;end;
  end if;
+ if i=10 then
+ insert into public.pagamentos_transacao(id,fazenda_id,transacao_id,valor,data_pagamento,chave_requisicao) values(pag1,f,nota_tx,1500,d,req1);
+ if not exists(select 1 from public.transacoes where id=nota_tx and status='pendente' and data_pagamento is null) then raise exception 'Parcela quitou indevidamente';end if;
+ begin insert into public.pagamentos_transacao(fazenda_id,transacao_id,valor,data_pagamento,chave_requisicao) values(f,nota_tx,1500,d,req1);raise exception 'Parcela repetida aceita';exception when unique_violation then null;end;
+ begin insert into public.pagamentos_transacao(fazenda_id,transacao_id,valor,data_pagamento,chave_requisicao) values(f,nota_tx,2501,d,gen_random_uuid());raise exception 'Pagamento excedente aceito';exception when raise_exception then if sqlerrm<>'Valor superior ao saldo ou inválido' then raise;end if;end;
+ begin perform public.quitar_transacao_gerencial(f,nota_tx,d);raise exception 'Quitação direta duplicou parcelas';exception when raise_exception then if sqlerrm<>'Compromisso parcelado: alteração financeira incompatível' then raise;end if;end;
+ end if;
  if i=15 then
- if public.quitar_transacao_gerencial(f,nota_tx,d) is distinct from nota_tx then raise exception 'Quitação da compra falhou';end if;
+ insert into public.pagamentos_transacao(id,fazenda_id,transacao_id,valor,data_pagamento,chave_requisicao) values(pag2,f,nota_tx,2500,d,gen_random_uuid());
+ if not exists(select 1 from public.transacoes where id=nota_tx and status='pago' and data_pagamento=d) then raise exception 'Quitação parcelada falhou';end if;
+ end if;
+ if i=16 then
+ insert into public.estornos_pagamento(id,fazenda_id,pagamento_id,data_estorno,motivo) values(estorno,f,pag2,d,'Correção fictícia de pagamento');
+ if not exists(select 1 from public.transacoes where id=nota_tx and status='pendente' and data_pagamento is null) then raise exception 'Estorno não reabriu compromisso';end if;
+ if (select sum(p.valor) from public.pagamentos_transacao p where p.transacao_id=nota_tx and not exists(select 1 from public.estornos_pagamento e where e.pagamento_id=p.id))<>1500 then raise exception 'Saldo após estorno divergente';end if;
+ begin insert into public.estornos_pagamento(fazenda_id,pagamento_id,data_estorno,motivo) values(f,pag2,d,'Segundo estorno indevido');raise exception 'Estorno repetido aceito';exception when unique_violation then null;end;
+ end if;
+ if i=17 then
+ insert into public.pagamentos_transacao(id,fazenda_id,transacao_id,valor,data_pagamento,chave_requisicao) values(pag3,f,nota_tx,2500,d,gen_random_uuid());
+ if not exists(select 1 from public.transacoes where id=nota_tx and status='pago' and data_pagamento=d) then raise exception 'Reposição após estorno falhou';end if;
  begin perform public.quitar_transacao_gerencial(f,nota_tx,d);raise exception 'Quitação repetida aceita';exception when raise_exception then if sqlerrm<>'Lançamento indisponível ou já quitado' then raise;end if;end;
+ end if;
+ if i=18 then
+ insert into public.transacoes(id,fazenda_id,centro_custo_id,tipo,valor,descricao,categoria,status,origem,data_competencia,data_vencimento,destino_custo_venda)
+ values(cancelado,f,g,'despesa',100,'Compromisso fictício a corrigir','Outros','pendente','manual',d,d+3,'fora_venda');
+ if public.cancelar_compromisso_gerencial(f,cancelado,'Lançamento fictício incorreto') is distinct from cancelado then raise exception 'Cancelamento não confirmado';end if;
+ begin update public.transacoes set status='pendente' where id=cancelado;raise exception 'Histórico cancelado alterável';exception when raise_exception then if sqlerrm<>'Lançamento cancelado: histórico protegido' then raise;end if;end;
  end if;
  if i=20 then
  payload:=jsonb_build_object('tipo','despesa','descricao','Colheita e ensilagem QA','categoria','Agricultura','valor_centavos',2000000,'data_competencia',d,'data_pagamento',d,'status','pago','centro_custo_id',g,'destino_custo_venda','fora_venda');
@@ -211,18 +238,19 @@ do $$begin
  if (select quantidade_atual from public.estoque)<>200 or (select count(*) from public.movimentacoes_estoque)<>31 or (select sum(custo_total) from public.consumos_suplementacao)<>3600 or (select sum(quantidade_kg) from public.consumos_suplementacao)<>1800 then raise exception 'ração divergente';end if;
  if (select sum(case when tipo='saldo_inicial' then quantidade_kg else -quantidade_kg end) from public.movimentos_silagem where silo_id='70000000-0000-4000-8000-000000000001')<>6000 or (select count(*) from public.silagem_cabecas_dia)<>30 then raise exception 'silagem divergente';end if;
  if (select count(*) from public.ocupacoes_piquetes)<>15 or (select count(*) from public.ocupacoes_piquetes where saida is null)<>0 or exists(select 1 from public.ocupacoes_piquetes where cabecas<>40) then raise exception 'pastejo divergente';end if;
- if (select count(*) from public.transacoes)<>125 or (select sum(valor) from public.transacoes where tipo='despesa')<>149600 or (select sum(valor) from public.transacoes where tipo='receita')<>164775 or (select count(*) from public.notas_fiscais)<>1 then raise exception 'financeiro duplicado';end if;
+ if (select count(*) from public.transacoes where status<>'cancelado')<>125 or (select count(*) from public.transacoes)<>126 or (select sum(valor) from public.transacoes where tipo='despesa' and status<>'cancelado')<>149600 or (select sum(valor) from public.transacoes where tipo='receita')<>164775 or (select count(*) from public.notas_fiscais)<>1 then raise exception 'financeiro duplicado';end if;
  if (select count(*) from public.analises_solo)<>1 or (select count(*) from public.planos_adubacao)<>1 or (select count(*) from public.aplicacoes_adubacao)<>2 or (select sum(area_ha*dose) from public.aplicacoes_adubacao)<>1000 or (select sum(area_ha*dose*k_pct/100) from public.aplicacoes_adubacao)<>600 or (select sum(valor_atribuido) from public.aplicacoes_adubacao)<>3000 then raise exception 'agricultura divergente';end if;
  if (select count(*) from public.safras_silagem)<>1 or (select quantidade_kg from public.colheitas_silagem)<>100000 or (select sum(valor_atribuido) from public.custos_silagem)<>20000 or (select sum(case when tipo='colheita' then quantidade_kg else -quantidade_kg end) from public.movimentos_silagem where silo_id='70000000-0000-4000-8000-000000000002')<>90000 then raise exception 'safra divergente';end if;
  if (select count(*) from public.funcionarios)<>1 or (select count(*) from public.transacoes where funcionario_id is not null and folha_tipo='remuneracao' and status='pago' and valor=2200)<>1 then raise exception 'folha divergente';end if;
  if (select count(*) from public.animais where status='vendido')<>40 or (select count(*) from public.saidas_corte)<>40 or (select count(*) from public.transacoes where aquisicao_animal)<>40 or (select sum(valor) from public.transacoes where aquisicao_animal)<>120000 then raise exception 'aquisição/saída divergente';end if;
  if (select count(*) from public.fechamentos_recria)<>40 or (select sum(receita-aquisicao-despesas_saida-suplemento-silagem-sanidade-mao_obra-demais_diretos-compartilhados) from public.fechamentos_recria)<>29600 or (select sum(peso_final-peso_entrada) from public.fechamentos_recria)<>1200 or (select sum(suplemento) from public.fechamentos_recria)<>(select sum(custo_total) from public.consumos_suplementacao) then raise exception 'margem do lote divergente';end if;
  if (select sum(valor) from public.transacoes where tipo='despesa' and status='pendente')<>400 or (select sum(valor) from public.transacoes where tipo='receita' and status='pendente')<>158400 or (select sum(valor) from public.transacoes where tipo='despesa' and status='pago')<>149200 or (select sum(valor) from public.transacoes where tipo='receita' and status='pago')<>6375 then raise exception 'saldos financeiros divergentes';end if;
- if (select sum(case when tipo='receita' then valor else -valor end) from public.transacoes)<>15175 or (select sum(case when tipo='receita' then valor else -valor end) from public.transacoes where status='pago')<>-142825 then raise exception 'resultado/caixa divergente';end if;
- if (select count(*) from public.auditoria_financeira where operacao='INSERT')<>125 or (select count(*) from public.auditoria_financeira where operacao='UPDATE')<>2 then raise exception 'auditoria divergente';end if;
+ if (select sum(case when tipo='receita' then valor else -valor end) from public.transacoes where status<>'cancelado')<>15175 or (select sum(case when tipo='receita' then valor else -valor end) from public.transacoes where status='pago')<>-142825 then raise exception 'resultado/caixa divergente';end if;
+ if (select count(*) from public.auditoria_financeira where operacao='INSERT')<>126 or (select count(*) from public.auditoria_financeira where operacao='UPDATE')<>5 then raise exception 'auditoria divergente';end if;
+ if (select count(*) from public.pagamentos_transacao)<>3 or (select count(*) from public.estornos_pagamento)<>1 or (select sum(p.valor) from public.pagamentos_transacao p where not exists(select 1 from public.estornos_pagamento e where e.pagamento_id=p.id))<>4000 or (select count(*) from public.transacoes where status='cancelado' and valor=100)<>1 then raise exception 'Parcelas/estornos/cancelamento divergentes';end if;
  if (select count(*) from public.manejos)<>40 or (select count(*) from public.manejos where data_fim_carencia=data_manejo+7 and proxima_data=data_manejo+10)<>40 then raise exception 'sanidade divergente';end if;
  if (select count(*) from public.animais where sistema='leite')<>4 or (select count(*) from public.partos_leite)<>2 or (select count(*) from public.crias_parto_leite)<>3 or (select count(*) from public.crias_parto_leite where situacao_ao_nascer='natimorta')<>1 or (select peso_atual from public.animais where identificacao='CRIA-QA-01')<>48 or exists(select 1 from public.animais where identificacao in ('ROLLBACK-QA','OUTRO-QA')) then raise exception 'reprodução divergente';end if;
  if (select count(*) from offline_internal.notas_recibos)<>1 or (select count(*) from offline_internal.consumos_recibos)<>30 or (select count(*) from offline_internal.silagem_recibos)<>30 or (select count(*) from offline_internal.despesas_recibos)<>2 or (select count(*) from private.pesagens_offline_recibos)<>160 then raise exception 'recibos divergentes';end if;
 end $$;
-\echo MONTH_INTEGRATED_DB_QA PASS 30 dates; 40 cattle; 160 beef weighings + 1 calf weighing; 2550 L; 1800 kg concentrate; 24000 kg silage; 15 rotations; 125 ledger rows; R$164775 revenue, R$149600 expenses, R$15175 accrual and -R$142825 cash; 40 purchases and sales; cohort margin R$29600; agriculture, harvest, salary, 40 health records and 2 births; no duplicated tested entries
+\echo MONTH_INTEGRATED_DB_QA PASS 30 dates; 40 cattle; 160 beef weighings + 1 calf weighing; 2550 L; 1800 kg concentrate; 24000 kg silage; 15 rotations; 125 active ledger rows + 1 cancelled; 3 payments / 1 reversal; R$164775 revenue, R$149600 expenses, R$15175 accrual and -R$142825 cash; 40 purchases and sales; cohort margin R$29600; agriculture, harvest, salary, 40 health records and 2 births; no duplicated tested entries
 rollback;
