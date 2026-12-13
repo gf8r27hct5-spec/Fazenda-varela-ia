@@ -20,7 +20,7 @@ await writeFile(new URL('../public/offline-fiscal-xml.js',import.meta.url),bundl
 console.log('OFFLINE_XML_ASSET_READY');
 
 // Calculator code is generated from the same pure modules as the online calculators.
-const calcModules=['purchase-simulator','supplement-plan','silo-capacity','agronomy-calculator','feed-recipe'];
+const calcModules=['purchase-simulator','supplement-plan','silo-capacity','agronomy-calculator','feed-recipe','recria-economics','nutrition-plan','nutrition-stock','silage-harvest','feed-overhead','animal-cost'];
 let calcBundle='(function(){"use strict";const modules={};\n';
 for(const name of calcModules){const code=await compile(name);calcBundle+='modules['+JSON.stringify(name)+']={exports:{}};\n(function(exports,require,module){\n'+code+'\n})(modules['+JSON.stringify(name)+'].exports,()=>{throw Error("Unexpected calculator dependency")},modules['+JSON.stringify(name)+']);\n';}
 calcBundle+='window.offlineCalculators=Object.freeze(Object.assign({},...Object.values(modules).map(m=>m.exports)));\n})();\n';
