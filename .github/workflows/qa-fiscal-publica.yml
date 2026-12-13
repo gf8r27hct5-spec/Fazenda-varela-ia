@@ -130,6 +130,7 @@ jobs:
           sanitary_function="$RUNNER_TEMP/fv-month-sanitary.sql"
           python3 -c "from pathlib import Path; import sys; s=Path('supabase/migrations/20260926190000_corte_pesagens_sanidade_saida.sql').read_text(); a='create function public.registrar_manejo_corte('; assert s.count(a)==1; s=s[s.index(a):]; Path(sys.argv[1]).write_text(s[:s.index('end '+chr(36)*2+';')+len('end '+chr(36)*2+';')])" "$sanitary_function"
           snapshot_file="$RUNNER_TEMP/fv-month-snapshots.txt"
-          psql -qAt -v ON_ERROR_STOP=1 -v receipt_functions="$receipt_functions" -v sanitary_function="$sanitary_function" -d fazenda_mes_integrado_qa -f scripts/sql/qa-mes-integrado.sql > "$snapshot_file"
+          psql -qAt -v ON_ERROR_STOP=1 -v receipt_functions="$receipt_functions" -v sanitary_function="$sanitary_function" -v qa_keep_database=1 -d fazenda_mes_integrado_qa -f scripts/sql/qa-mes-integrado.sql > "$snapshot_file"
           node scripts/qa-mes-relatorios.mjs "$snapshot_file"
+          python3 scripts/qa-mes-backup-restore.py
           dropdb fazenda_mes_integrado_qa

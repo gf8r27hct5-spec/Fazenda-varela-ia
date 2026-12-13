@@ -267,4 +267,8 @@ do $$begin
 end $$;
 \echo MONTH_INTEGRATED_DB_QA PASS 30 dates; 40 cattle; 160 beef weighings + 1 calf weighing; 2550 L; 1800 kg concentrate; 24000 kg silage; 15 rotations; 125 active ledger rows + 1 cancelled; 3 payments / 1 reversal; R$164775 revenue, R$149600 expenses, R$15175 accrual and -R$142825 cash; 40 purchases and sales; cohort margin R$29600; agriculture, harvest, salary, 40 health records and 2 births; no duplicated tested entries
 select 'MONTH_SNAPSHOTS='||jsonb_agg(to_jsonb(s) order by dia)::text from qa_month_snapshots s;
+\if :{?qa_keep_database}
+commit;
+\else
 rollback;
+\endif
