@@ -14,6 +14,9 @@ for(const [i,s] of days.entries()){
  const expected=i<10?4000:i<15?2500:i===15?0:i===16?2500:0;
  assert.equal(note?.valor??0,expected,'Saldo da nota dia '+(i+1));
  const fiscal=ledger.competence.find(x=>x.fornecedor_cliente==='Fornecedor mensal QA');
+ const remainingById=new Map(ledger.open.map(x=>[String(x.id),Math.round(Number(x.valor)*100)]));
+ if(fiscal){assert.equal(remainingById.get(String(fiscal.id))??0,expected*100);assert.equal(Number(fiscal.valor),4000);}
+
  if(fiscal){const due=financialDueAlerts(ledger.open,s.dia).find(x=>x.id===fiscal.id);if(expected&&String(fiscal.data_vencimento)<=new Date(Date.parse(s.dia+'T12:00:00Z')+7*86400000).toISOString().slice(0,10))assert.equal(due?.cents,expected*100);else assert.equal(due,undefined);const single=ledger.open.filter(x=>x.id===fiscal.id);const prediction=forecastObligations(single,String(fiscal.data_vencimento).slice(0,7),1);assert.equal(prediction[0]?.pay,expected*100);}
  assert.equal(r.reversedPayments,i>=16?250000:0);
  const alerts=healthAlerts(s.health,s.dia);

@@ -399,6 +399,7 @@ export async function registerAnimalPurchase(form:FormData){
  redirect('/animais/'+animal+'?salvo=compra')
 }
 export async function cancelCommitment(form:FormData){
+ if(process.env.SETTLEMENT_REVIEW_ENABLED==='true')return fail('financeiro');
  const {db,id}=await context(),transaction=field(form,'transacao_id'),reason=field(form,'motivo');
  if(!uuid(transaction)||reason.length<5||reason.length>300||field(form,'confirmacao')!=='sim')return fail('financeiro');
  const {error}=await db.rpc('cancelar_compromisso_gerencial',{p_fazenda:id,p_transacao:transaction,p_motivo:reason});
@@ -406,6 +407,7 @@ export async function cancelCommitment(form:FormData){
  revalidatePath('/painel/auditoria');revalidatePath('/painel/custo-animal');done('financeiro')
 }
 export async function settleTransaction(form:FormData){
+ if(process.env.SETTLEMENT_REVIEW_ENABLED==='true')return fail('financeiro');
  const {db,id}=await context(),transaction=field(form,'transacao_id'),day=field(form,'data_pagamento');
  if(!uuid(transaction)||!validDate(day)||field(form,'confirmacao')!=='sim')return fail('financeiro');
  const {error}=await db.rpc('quitar_transacao_gerencial',{p_fazenda:id,p_transacao:transaction,p_data:day});
@@ -413,6 +415,7 @@ export async function settleTransaction(form:FormData){
  revalidatePath('/painel/funcionarios');done('financeiro')
 }
 export async function settleReceipt(form:FormData){
+ if(process.env.SETTLEMENT_REVIEW_ENABLED==='true')return fail('financeiro');
  const {db,id}=await context(),note=field(form,'nota'),paid=field(form,'data_pagamento'),expected=field(form,'total_centavos');
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Belem',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  if(!/^[a-f0-9]{16}$/.test(note)||!validDate(paid)||paid>today||field(form,'confirmacao')!=='sim'||!/^\d+$/.test(expected))return fail('financeiro');
