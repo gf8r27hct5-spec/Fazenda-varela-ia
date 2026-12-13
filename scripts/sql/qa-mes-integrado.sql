@@ -42,6 +42,7 @@ create table public.manejos(id uuid primary key default gen_random_uuid(),fazend
 \ir qa-cancelamento-compromisso.sql
 \ir prototipo-parcelas-nao-aplicar.sql
 \ir prototipo-estorno-nao-aplicar.sql
+\ir prototipo-parcelas-acoes-nao-aplicar.sql
 \ir prototipo-conferencia-saldos-nao-aplicar.sql
 \ir prototipo-central-fiscal-nao-aplicar.sql
 \ir prototipo-sync-nota-offline-nao-aplicar.sql
@@ -164,24 +165,30 @@ begin
 
  end if;
  if i=10 then
- insert into public.pagamentos_transacao(id,fazenda_id,transacao_id,valor,data_pagamento,chave_requisicao) values(pag1,f,nota_tx,1500,d,req1);
+ if public.registrar_parcela_gerencial(f,nota_tx,pag1,150000,400000,d)<>pag1 then raise exception 'Parcela não confirmada';end if;
+ if public.registrar_parcela_gerencial(f,nota_tx,pag1,150000,400000,d)<>pag1 then raise exception 'Reenvio não confirmado';end if;
+ begin perform public.registrar_parcela_gerencial(f,nota_tx,gen_random_uuid(),100,400000,d);raise exception 'Saldo desatualizado aceito';exception when invalid_parameter_value then if sqlerrm<>'Saldo alterado: atualize a conferência' then raise;end if;end;
+ begin perform public.registrar_parcela_gerencial(f,nota_tx,pag1,150001,400000,d);raise exception 'Reenvio alterado aceito';exception when unique_violation then null;end;
  if not exists(select 1 from public.transacoes where id=nota_tx and status='pendente' and data_pagamento is null) then raise exception 'Parcela quitou indevidamente';end if;
- begin insert into public.pagamentos_transacao(fazenda_id,transacao_id,valor,data_pagamento,chave_requisicao) values(f,nota_tx,1500,d,req1);raise exception 'Parcela repetida aceita';exception when unique_violation then null;end;
+ begin insert into public.pagamentos_transacao(fazenda_id,transacao_id,valor,data_pagamento,chave_requisicao) values(f,nota_tx,1500,d,pag1);raise exception 'Parcela repetida aceita';exception when unique_violation then null;end;
  begin insert into public.pagamentos_transacao(fazenda_id,transacao_id,valor,data_pagamento,chave_requisicao) values(f,nota_tx,2501,d,gen_random_uuid());raise exception 'Pagamento excedente aceito';exception when raise_exception then if sqlerrm<>'Valor superior ao saldo ou inválido' then raise;end if;end;
  begin perform public.quitar_transacao_gerencial(f,nota_tx,d);raise exception 'Quitação direta duplicou parcelas';exception when raise_exception then if sqlerrm<>'Compromisso parcelado: alteração financeira incompatível' then raise;end if;end;
  end if;
  if i=15 then
- insert into public.pagamentos_transacao(id,fazenda_id,transacao_id,valor,data_pagamento,chave_requisicao) values(pag2,f,nota_tx,2500,d,gen_random_uuid());
+ if public.registrar_parcela_gerencial(f,nota_tx,pag2,250000,250000,d)<>pag2 then raise exception 'Quitação não confirmada';end if;
+ if public.registrar_parcela_gerencial(f,nota_tx,pag2,250000,250000,d)<>pag2 then raise exception 'Reenvio após quitação falhou';end if;
  if not exists(select 1 from public.transacoes where id=nota_tx and status='pago' and data_pagamento=d) then raise exception 'Quitação parcelada falhou';end if;
  end if;
  if i=16 then
- insert into public.estornos_pagamento(id,fazenda_id,pagamento_id,data_estorno,motivo) values(estorno,f,pag2,d,'Correção fictícia de pagamento');
+ if public.estornar_parcela_gerencial(f,pag2,estorno,d,'Correção fictícia de pagamento')<>estorno then raise exception 'Estorno não confirmado';end if;
+ if public.estornar_parcela_gerencial(f,pag2,estorno,d,'Correção fictícia de pagamento')<>estorno then raise exception 'Reenvio de estorno falhou';end if;
+ begin perform public.registrar_parcela_gerencial(f,nota_tx,pag2,250000,250000,d-1);raise exception 'Parcela estornada reenviada';exception when unique_violation then null;end;
  if not exists(select 1 from public.transacoes where id=nota_tx and status='pendente' and data_pagamento is null) then raise exception 'Estorno não reabriu compromisso';end if;
  if (select sum(p.valor) from public.pagamentos_transacao p where p.transacao_id=nota_tx and not exists(select 1 from public.estornos_pagamento e where e.pagamento_id=p.id))<>1500 then raise exception 'Saldo após estorno divergente';end if;
  begin insert into public.estornos_pagamento(fazenda_id,pagamento_id,data_estorno,motivo) values(f,pag2,d,'Segundo estorno indevido');raise exception 'Estorno repetido aceito';exception when unique_violation then null;end;
  end if;
  if i=17 then
- insert into public.pagamentos_transacao(id,fazenda_id,transacao_id,valor,data_pagamento,chave_requisicao) values(pag3,f,nota_tx,2500,d,gen_random_uuid());
+ if public.registrar_parcela_gerencial(f,nota_tx,pag3,250000,250000,d)<>pag3 then raise exception 'Reposição não confirmada';end if;
  if not exists(select 1 from public.transacoes where id=nota_tx and status='pago' and data_pagamento=d) then raise exception 'Reposição após estorno falhou';end if;
  begin perform public.quitar_transacao_gerencial(f,nota_tx,d);raise exception 'Quitação repetida aceita';exception when raise_exception then if sqlerrm<>'Lançamento indisponível ou já quitado' then raise;end if;end;
  end if;
