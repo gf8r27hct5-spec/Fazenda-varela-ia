@@ -128,6 +128,23 @@ noteMode='confirmed';await syncNote();await page.waitForFunction(()=>document.ge
 assert.equal(await page.locator('#note-sync').isDisabled(),true);assert.equal(expenseReceipts.size,1);
 await page.getByRole('button',{name:'Detalhar itens',exact:true}).first().click();await page.locator('.note-item [data-field="center"]').selectOption('c1');await page.locator('#note-save-items').click();await page.waitForFunction(()=>!document.getElementById('note-sync').disabled);noteMode='conflict';await syncNote();await page.waitForFunction(()=>document.getElementById('note-drafts').textContent.includes('documento semelhante ou chave já registrada'));assert.equal(noteReceipts.size,1);
 page.once('dialog',d=>d.dismiss());await page.getByRole('button',{name:'Revisar conflito da nota'}).click();assert.match(await page.locator('#note-pending').innerText(),/^2 documento/);page.once('dialog',d=>d.accept('ENCERRAR'));await page.getByRole('button',{name:'Revisar conflito da nota'}).click();await page.waitForFunction(()=>document.getElementById('note-pending').textContent.startsWith('1 documento'));assert.match(await page.locator('#note-reviewed').textContent(),/Encerrado localmente/);await page.locator('#password').fill(pw);await page.locator('#download').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('Cópia protegida salva'));assert.match(await page.locator('#note-reviewed').textContent(),/Confirmado no financeiro.*Encerrado localmente/s);console.log('OFFLINE_NOTE_SYNC_BROWSER_QA PASS reviewed items, stable frozen payload, lost response, conflict and encrypted history');
+stage='offline distinct fiscal document review';
+await page.getByRole('button',{name:'Detalhar itens',exact:true}).click();
+for(const item of await page.locator('.note-item').all()){await item.locator('[data-field="center"]').selectOption('c1');await item.locator('[data-field="destination"]').selectOption('venda');}
+await page.locator('#note-save-items').click();await page.waitForFunction(()=>!document.getElementById('note-sync').disabled);
+noteMode='conflict';await syncNote();await page.waitForFunction(()=>document.getElementById('note-drafts').textContent.includes('documento semelhante ou chave já registrada'));
+const distinctButton=page.getByRole('button',{name:'Conferir compra com chave diferente'});
+const blocked=noteAttempts.at(-1);
+assert.ok(blocked.documento.chave);assert.ok(sent.chave);assert.notEqual(blocked.documento.chave,sent.chave);
+page.once('dialog',d=>d.accept(blocked.documento.chave));await distinctButton.click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('chave fiscal válida e diferente'));
+const reason='Conferi os originais: duas compras e entregas distintas.';
+let prompts=0;const respond=async d=>{const v=[sent.chave,reason][prompts++];if(d.type()==='confirm')await d.accept();else await d.accept(v);};
+page.on('dialog',respond);await distinctButton.click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('Revisão guardada'));page.off('dialog',respond);assert.equal(prompts,3);
+noteMode='lost';await syncNote();await page.waitForFunction(()=>document.getElementById('note-sync-status').textContent.includes('Envio interrompido'));assert.equal(noteReceipts.size,2);const reviewed=noteAttempts.at(-1);assert.equal(reviewed.id,blocked.id);assert.deepEqual(reviewed.documento,{...blocked.documento,revisao:{chave_comparada:sent.chave,justificativa:reason}});
+await page.reload();await page.locator('#password').fill(pw);await page.locator('#unlock').click();await page.waitForFunction(()=>!document.getElementById('note-sync').disabled);
+noteMode='confirmed';await syncNote();await page.waitForFunction(()=>document.getElementById('note-pending').textContent.startsWith('0 documento'));assert.deepEqual(noteAttempts.at(-1),reviewed);assert.equal(noteReceipts.size,2);assert.equal(expenseReceipts.size,1);
+assert.match(await page.locator('#note-reviewed').textContent(),/Confirmado no financeiro.*Compra XML|Confirmado no financeiro/s);
+console.log('OFFLINE_DISTINCT_NOTE_BROWSER_QA PASS explicit key and reason, rejected same key, stable revised payload and lost acknowledgement');
 stage='offline calculator parity';
 const beforeCalc=[calls,noteAttempts.length,expenseAttempts.length,feedAttempts.length,silageAttempts.length];networkDown=true;await context.setOffline(true);await page.reload();await page.waitForFunction(()=>typeof window.offlineCalculators?.purchaseScenario==='function');
 await page.locator('#calc-run').click();assert.match(await page.locator('[data-calc-result="endWeight"]').innerText(),/330 kg/);assert.match(await page.locator('[data-calc-result="gross"]').innerText(),/158\.400,00/);
