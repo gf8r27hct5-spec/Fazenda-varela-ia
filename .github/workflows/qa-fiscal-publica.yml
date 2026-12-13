@@ -29,6 +29,8 @@ jobs:
           node scripts/receipt-smoke-regression.mjs
           node scripts/receipt-printed-amounts-test.mjs
           node scripts/ai-confirm-route-test.mjs
+      - name: Conferir integridade do backup lógico
+        run: node scripts/backup-manifest-test.mjs
       - name: Simular sete dias de operações em memória
         run: node scripts/qa-semana-operacional.mjs
       - name: Simular trinta dias de operações em memória
