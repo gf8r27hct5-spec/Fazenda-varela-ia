@@ -97,3 +97,8 @@ jobs:
           createdb fazenda_offline_expense_qa
           psql -v ON_ERROR_STOP=1 -d fazenda_offline_expense_qa -f scripts/sql/qa-sync-despesa-offline.sql
           dropdb fazenda_offline_expense_qa
+      - name: Testar consumo offline com baixa de estoque em banco descartável
+        run: |
+          createdb fazenda_offline_feed_qa
+          psql -v ON_ERROR_STOP=1 -d fazenda_offline_feed_qa -f scripts/sql/qa-sync-consumo-offline.sql
+          dropdb fazenda_offline_feed_qa
