@@ -44,6 +44,31 @@ export async function POST(req:NextRequest){
  // Copy only minimal plan/product linkage, not arbitrary metadata from the product snapshot.
  const feedAvailable=plansAvailable&&stockAvailable;
  const feedPlans=feedAvailable?plans.map(row=>{const p=row as {id:string,lote_id:string,inicio:string,dias:number,produto_snapshot?:{estoque_id?:string}};return {id:p.id,lote_id:p.lote_id,inicio:p.inicio,dias:p.dias,estoque_id:p.produto_snapshot?.estoque_id??null};}):[];
- return reply({version:1,owner:user.id,farm:{id:farm.id,nome:farm.nome},downloadedAt:new Date().toISOString(),animals,lots,centers,feedAvailable,feedPlans,stockAvailable,feedStock:stockAvailable?stock:[]});
+ // Silo ledger is independent of general stock. Never publish a partial balance.
+ let silageAvailable=true;const silos:{id:string,nome:string}[]=[],balance=new Map<string,number>(),lastDay=new Map<string,string>();
+ for(const table of ['silos','movimentos_silagem'] as const){
+  let cursor:string|null=null;
+  for(let page=0;page<101;page++){
+   let q=db.from(table).select(table==='silos'?'id,nome':'id,silo_id,tipo,data_movimento,quantidade_kg').eq('fazenda_id',farm.id).order('id').limit(500);
+   if(cursor)q=q.gt('id',cursor);
+   const result=await q;
+   if(result.error||!result.data){silageAvailable=false;break;}
+   const batch=result.data as unknown as {id:string,nome?:string,silo_id?:string,tipo?:string,data_movimento?:string,quantidade_kg?:number|string|null}[];
+   for(const row of batch){
+    if(table==='silos'){if(typeof row.nome!=='string'){silageAvailable=false;break;}silos.push({id:row.id,nome:row.nome});balance.set(row.id,0);continue;}
+    const k=row.silo_id||'',kg=Number(row.quantidade_kg),grams=Math.round(kg*1000),sign=['saldo_inicial','colheita'].includes(row.tipo||'')?1:['fornecimento','perda'].includes(row.tipo||'')?-1:0;
+    if(!balance.has(k)||!Number.isSafeInteger(grams)||grams<=0||Math.abs(kg*1000-grams)>0.02||!sign||typeof row.data_movimento!=='string'){silageAvailable=false;break;}
+    const total=balance.get(k)!+sign*grams;
+    if(!Number.isSafeInteger(total)){silageAvailable=false;break;}balance.set(k,total);
+    if(row.data_movimento>(lastDay.get(k)||''))lastDay.set(k,row.data_movimento);
+   }
+   if(!silageAvailable||batch.length<500)break;
+   cursor=batch[batch.length-1].id;if(page===100)silageAvailable=false;
+  }
+  if(!silageAvailable)break;
+ }
+ if([...balance.values()].some(v=>v<0))silageAvailable=false;
+ const silageSilos=silageAvailable?silos.map(s=>({...s,saldo_gramas:balance.get(s.id),ultimo_movimento:lastDay.get(s.id)||null})):[];
+ return reply({version:1,owner:user.id,farm:{id:farm.id,nome:farm.nome},downloadedAt:new Date().toISOString(),animals,lots,centers,feedAvailable,feedPlans,stockAvailable,feedStock:stockAvailable?stock:[],silageAvailable,silageSilos});
  }catch{return reply({error:'Não foi possível atualizar a cópia.'},503);}
 }
