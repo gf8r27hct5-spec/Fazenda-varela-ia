@@ -26,6 +26,8 @@ jobs:
       - run: npm run build
       - name: Simular sete dias de operações em memória
         run: node scripts/qa-semana-operacional.mjs
+      - name: Simular trinta dias de operações em memória
+        run: node scripts/qa-mes-operacional.mjs
       - name: Instalar navegador isolado
         run: |
           mkdir -p "$RUNNER_TEMP/qa-browser"

@@ -1,0 +1,37 @@
+# Fazenda Varela IA V3 — critérios de entrega (13/12/2026)
+
+Objetivo: homologar o sistema web/PWA em ambiente isolado e somente depois autorizar publicação e carga real. Nunca usar dados fictícios na fazenda oficial. O teste de 30 dias usa relógio/datas controlados, não precisa esperar 30 dias corridos.
+
+## Ordem da execução
+1. XML offline — teste aprovado no run 49137641997.
+2. Financeiro — alertas de contas a pagar/receber, revisão de vencimentos, pagamentos e sincronização das notas fiscais por item.
+3. Recebimento de compra — usar livro de estoque/central fiscal, vincular item fiscal, embalagem/unidade, quantidade, custo médio, impedir entrada repetida, estorno auditável.
+4. Duplicidade — chave fiscal, identidade, UUID de operação, compra semelhante entre manual/foto/XML/offline; não somar nota e lançamento manual. Testar concorrência e resposta perdida. Sem mesclagem automática.
+5. Calculadoras offline — compra/venda, arroba/rendimento, GMD, concentrado/proteinado, silagem, custo animal, margem, calagem, NPK, solo; paridade com funções online.
+6. Simulação 30 dias com cenários positivos, falhas, conciliação e evidência verificável.
+7. Segurança, desempenho, UX em celular/desktop, backup/restauração, homologação e publicação controlada; carga inicial real separada, conferência com usuário.
+
+## Matriz mínima da simulação integrada
+| Domínio | Cenário | Critério |
+|---|---|---|
+| Rebanho/recria | compra, cadastro, lote, transferência, pesagem, venda, descarte | contagem, histórico, GMD, margem e custo conciliados |
+| Reprodução e sanidade | parto, desmame, vacina, tratamento, carência | alertas e histórico corretos, sem alterações automáticas indevidas |
+| Leite | produção diária, turnos, preço, venda e custos | não duplicar total/turno, centro leite separado |
+| Pastejo | rotação Mombaça/braquiária, entrada/saída, lotação, descanso | datas e cabeças consistentes |
+| Agricultura | área, laudo, interpretação, calagem, adubação NPK, aplicação, custo, safra | unidade, recomendações revisadas, aplicação real separada do plano |
+| Silagem | colheita, silo, perdas, consumo e cabeças/dia | saldo, custo e autonomia sem dupla baixa |
+| Nutrição | fórmula, milho/soja/núcleo, fabricação, suplemento seca/águas, consumo | massa, estoque, custo médio e destino de recuperação |
+| Financeiro | compras à vista/a prazo, salários, receitas, parcelas, estornos, contas, caixa e DRE | competência x caixa, saldos, centros, investimento separado |
+| Fiscal | foto/QR/XML/manual, sem chave, itens e desconto, recebimento | identidade, soma e vínculo de estoque; rejeição de duplicidades |
+| Alertas | vencidos, a vencer, receber, baixo estoque, GMD, leite | valores/datas, sem notificação duplicada |
+| IA | texto/áudio/foto/laudo com confirmação e erro | revisão humana, não inventar dado; não enviar registro de teste à produção |
+| Offline | desconexão, reinício, bloqueio, reenvio, conflito, dispositivo diferente | retenção cifrada, idempotência, sem perda; autenticação/isolamento |
+| Exportação | backup e restauração em banco descartável | contagens, totais e integridade verificáveis |
+| Interface | desktop, iPhone, Android, tablet | formulários, legibilidade, navegação e recuperação de falha |
+
+## Evidência e bloqueios
+- Baseline executável de 30 dias em memória usa funções reais, não comprova UI, persistência, ações do banco ou integração total.
+- Próxima camada: banco descartável com migrações candidatas, fixtures, testes de concorrência e rollback; testes de navegador e APIs reais apontando somente ao ambiente de homologação.
+- Notificações financeiras in-app não são push, WhatsApp ou email. Agendamento externo e parcelas oficiais precisam de validação própria.
+- Proibir publicação com falhas críticas, diferença de centavos, duplicidade, perda de registro, saldo negativo indevido ou acesso entre fazendas. Registrar versão/commit, relatório por domínio, erros e testes repetidos.
+- Antes da carga real: exportar backup, confirmar ambientes e permissões, revisar dados iniciais de animais/lotes, pesagens, saldos/estoque, silos, solo, funcionários e financeiro; separar saldo inicial de nova receita/despesa. Teste com dados reais só após aprovação.

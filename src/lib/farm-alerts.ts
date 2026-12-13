@@ -1,3 +1,4 @@
+import { financialDueAlerts } from './finance-due-alerts';
 import { brazilToday, daysBetween, weightStats, type Animal, type Weight } from '@/lib/corte';
 import { milkDailyTotals } from '@/lib/farm';
 import { createClient } from '@/lib/supabase/server';
@@ -114,8 +115,13 @@ export function calculateFarmAlerts(rows:AlertRows,settings:AlertSettings=DEFAUL
     if(recent.length&&earlier.length>=3){const weekly=recent.reduce((s,x)=>s+n(x.quantidade),0),baseline=earlier.reduce((s,x)=>s+n(x.quantidade),0)/4;if(baseline>0&&weekly>baseline*1.5)add('atencao','Estoque',`consumo:${id}`,`Consumo de ${name} acima do padrão`,`Saídas dos últimos 7 dias superaram em mais de 50% a média semanal das quatro semanas anteriores.`,`${fmt(weekly)} ${unit}/semana · padrão ${fmt(baseline)} ${unit}`,today,'Ver movimentações',href);}
   }
   const expenses=rows.transacoes.filter(x=>x.tipo==='despesa'&&x.status!=='cancelado'&&day(x.data_competencia)<=today);
-  for(const tx of expenses){if(tx.status==='pago'||!day(tx.data_vencimento))continue;const due=day(tx.data_vencimento),left=elapsed(today,due),href='/painel/financeiro';if(left!=null&&left<0)add('critico','Financeiro',`vencida:${tx.id}`,`Conta vencida: ${label(tx)}`,`Despesa não marcada como paga e prazo ultrapassado.`,`${fmt(n(tx.valor),2)} reais · venceu em ${br(due)}`,due,'Ver lançamento',href);
-    else if(left!=null&&left<=7)add('atencao','Financeiro',`vencimento:${tx.id}`,`Conta próxima: ${label(tx)}`,`Vencimento em ${left} dias.`,`${fmt(n(tx.valor),2)} reais · vence em ${br(due)}`,due,'Ver lançamento',href);}
+  for(const a of financialDueAlerts(rows.transacoes,today)){
+    const overdue=a.days<0,expense=a.kind==='despesa';
+    add(overdue&&expense?'critico':'atencao','Financeiro',`${expense?'pagar':'receber'}:${a.id}`,
+      expense?(overdue?'Conta vencida: ':'Conta próxima: ')+a.description:(overdue?'Recebimento atrasado: ':'Recebimento previsto: ')+a.description,
+      overdue?(expense?'Despesa pendente com prazo ultrapassado.':'Receita pendente com prazo ultrapassado.'):`Vencimento em ${a.days} dias.`,
+      `${fmt(a.cents/100,2)} reais · ${overdue?'venceu':'vence'} em ${br(a.due)}`,a.due,'Ver lançamento','/painel/financeiro');
+  }
   const recentExpenses=expenses.filter(x=>day(x.data_competencia)>=plus(today,-30));
   for(const tx of recentExpenses){const older=expenses.filter(x=>x.id!==tx.id&&x.categoria===tx.categoria&&day(x.data_competencia)<day(tx.data_competencia)&&day(x.data_competencia)>=plus(day(tx.data_competencia),-90));if(older.length<3)continue;const avg=older.reduce((s,x)=>s+n(x.valor),0)/older.length;if(avg>0&&n(tx.valor)>avg*(1+settings.aumento_despesa_pct/100))add('atencao','Financeiro',`despesa:${tx.id}`,`Despesa acima da média: ${label(tx)}`,`Comparação com ${older.length} lançamentos anteriores da mesma categoria.`,`${fmt(n(tx.valor),2)} reais · média ${fmt(avg,2)} reais`,day(tx.data_competencia),'Ver lançamento','/painel/financeiro');}
   const categories=new Set(recentExpenses.map(x=>String(x.categoria||'')));
