@@ -145,4 +145,5 @@ jobs:
           node scripts/qa-mes-relatorios.mjs "$snapshot_file"
           python3 scripts/qa-mes-backup-restore.py
           PGDATABASE=fazenda_mes_integrado_qa python3 scripts/qa-settlement-concurrency.py
+          psql -v ON_ERROR_STOP=1 -d fazenda_mes_integrado_qa -f scripts/sql/qa-backup-logico-v2.sql
           dropdb fazenda_mes_integrado_qa
