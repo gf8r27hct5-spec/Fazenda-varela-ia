@@ -14,8 +14,9 @@ begin
   update public.registros_ia set estado='cancelado',finalizado_em=now() where id=r.id;
   return null;
  end if;
- if p_acao <> 'confirmar' or jsonb_typeof(p_dados)<>'object' then raise exception 'Ação inválida'; end if;
+ if p_acao is distinct from 'confirmar' or jsonb_typeof(p_dados) is distinct from 'object' or octet_length(p_dados::text)>12000 then raise exception 'Ação inválida'; end if;
  v_tipo=p_dados->>'tipo';
+ if v_tipo is null or v_tipo is distinct from r.resultado->>'tipo' then raise exception 'Tipo diferente do rascunho' using errcode='22023';end if;
  v_destino=coalesce(p_dados->>'destino_custo_venda','revisar');
  if v_destino not in ('venda','outra_receita','investimento','fora_venda','revisar') then raise exception 'Destino inválido'; end if;
  if v_tipo not in ('despesa','conta_pagar','estoque_entrada') then v_destino='revisar'; end if;

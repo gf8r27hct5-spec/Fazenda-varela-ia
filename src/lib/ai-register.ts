@@ -34,7 +34,7 @@ export function prepare(value:unknown,ctx:Context){
  const f=safeFields(value), warnings:string[]=[], output:Record<string,string|number|null>={...f};
  const ask=(condition:boolean,message:string)=>{if(condition)warnings.push(message)};
  ask(!types.includes(f.tipo as typeof types[number]),'Escolha uma operação reconhecida.');
- ask(!/^\d{4}-\d{2}-\d{2}$/.test(f.data)||Number.isNaN(Date.parse(f.data+'T12:00:00Z')),'Informe uma data válida.');
+ ask(!/^\d{4}-\d{2}-\d{2}$/.test(f.data)||(!Number.isFinite(Date.parse(f.data+'T12:00:00Z'))||new Date(f.data+'T12:00:00Z').toISOString().slice(0,10)!==f.data),'Informe uma data válida.');
  const money=numeric(f.valor),qty=numeric(f.quantidade);
  output.valor=money;output.quantidade=qty;
  ask(f.valor!==''&&(money===null||!Number.isFinite(money)||money<0),'Revise o valor informado.');

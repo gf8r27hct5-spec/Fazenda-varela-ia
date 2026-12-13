@@ -14,6 +14,8 @@ begin
  begin perform public.finalizar_registro_ia(draft,'confirmar',data);raise exception 'Rascunho cancelado confirmado';exception when raise_exception then if sqlerrm<>'Rascunho expirado ou já finalizado' then raise;end if;end;
  data:=jsonb_build_object('tipo','despesa','data',d,'valor',321,'descricao','Compra fictícia distinta','pessoa','Fornecedor IA QA','centro_id',c,'destino_custo_venda','venda');
  draft:=public.criar_rascunho_ia(f,'texto','Despesa fictícia 321 reais',data);
+ begin perform public.finalizar_registro_ia(draft,'confirmar',data||'{"tipo":"receita"}'::jsonb);raise exception 'Tipo de rascunho alterado';exception when invalid_parameter_value then if sqlerrm<>'Tipo diferente do rascunho' then raise;end if;end;
+ if not exists(select 1 from public.registros_ia where id=draft and estado='pendente') then raise exception 'Rascunho modificado por tipo inválido';end if;
  tx:=public.finalizar_registro_ia(draft,'confirmar',data);
  if not exists(select 1 from public.transacoes where id=tx and origem='ia' and valor=321 and status='pago' and centro_custo_id=c) then raise exception 'Despesa IA não conciliada';end if;
  begin perform public.finalizar_registro_ia(draft,'confirmar',data);raise exception 'Confirmação repetida aceita';exception when raise_exception then if sqlerrm<>'Rascunho expirado ou já finalizado' then raise;end if;end;
