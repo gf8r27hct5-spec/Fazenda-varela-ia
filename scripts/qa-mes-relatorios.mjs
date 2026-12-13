@@ -4,12 +4,14 @@ import {readFileSync} from 'node:fs';
 import ts from 'typescript';
 async function load(name){const source=readFileSync(new URL('../src/lib/'+name+'.ts',import.meta.url),'utf8');return import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString('base64'));}
 const {settlementProjection}=await load('settlement-projection'),{settlementReport}=await load('settlement-report'),{healthAlerts}=await load('corte');
-const {financialDueAlerts}=await load('finance-due-alerts'),{forecastObligations}=await load('finance-planning');
+const {financialDueAlerts}=await load('finance-due-alerts'),{forecastObligations}=await load('finance-planning'),{financeFacts}=await load('finance-insights');
 const line=readFileSync(process.argv[2],'utf8').split('\n').find(x=>x.startsWith('MONTH_SNAPSHOTS='));
 assert.ok(line,'No persisted SQL snapshots');const days=JSON.parse(line.slice('MONTH_SNAPSHOTS='.length));assert.equal(days.length,30);
 const start=new Date(Date.parse(days[0].dia+'T12:00:00Z')-86400000).toISOString().slice(0,10);
 for(const [i,s] of days.entries()){
  const ledger=settlementProjection(s.entries,s.payments,s.reversals),r=settlementReport(ledger,start,s.dia);
+ const ai=financeFacts(ledger.competence,s.centers??[],s.dia,start,s.dia,ledger);
+ assert.equal(Math.round(ai.caixa.pagamentos*100),r.cashOut);assert.equal(Math.round(ai.caixa.recebimentos*100),r.cashIn);assert.equal(Math.round(ai.caixa.movimento_liquido*100),r.cashNet);assert.equal(Math.round(ai.compromissos.a_pagar*100),r.payable);assert.equal(Math.round(ai.compromissos.a_receber*100),r.receivable);assert.equal(Math.round(ai.caixa.estornos_pagamentos*100),r.reversedPayments);assert.equal(Math.round(ai.resultado_registrado*100),r.result);
  const note=ledger.open.find(x=>x.fornecedor_cliente==='Fornecedor mensal QA');
  const expected=i<10?4000:i<15?2500:i===15?0:i===16?2500:0;
  assert.equal(note?.valor??0,expected,'Saldo da nota dia '+(i+1));

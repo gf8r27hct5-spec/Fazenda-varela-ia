@@ -2,6 +2,7 @@ import { brazilToday, daysBetween, exitEconomics, healthAlerts, lotWeights, weig
 import { milkDailyTotals, money, monthBounds, number } from '@/lib/farm';
 import { createClient } from '@/lib/supabase/server';
 import { individualAnswer } from '@/lib/farm-individual';
+import {readSettlementLedger} from '@/lib/settlement-reader';
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 type Row = Record<string, unknown>;
@@ -137,9 +138,10 @@ export async function farmAnswer(db:Db,farmId:string,question:string):Promise<Fa
   return is(/margem/)?answer(`A margem das ${known.length} vendas com custos conhecidos é ${revenue>0?`${number(profit/revenue*100,1)}%`:'indisponível'}.`):answer(`O resultado das ${known.length} vendas com custos conhecidos é ${money(profit)}.`,money(profit),'Lucro das vendas');
  }
  if(is(/gastei|gasto|despesa|resultado|conta.*pagar|financeiro|racao|combustivel|manutencao|sal mineral/)){
-  const tx=await rows(db,farmId,'transacoes','id,lote_id,tipo,categoria,descricao,valor,data_competencia,data_vencimento,status');
+  const ledger=process.env.SETTLEMENT_REVIEW_ENABLED==='true'?await readSettlementLedger(db,farmId):null;
+  const tx=ledger?.competence??(await rows(db,farmId,'transacoes','id,lote_id,tipo,categoria,descricao,valor,data_competencia,data_vencimento,status')).filter(x=>x.status!=='cancelado');
   if(is(/conta.*pagar/)){
-   const pending=tx.filter(x=>x.tipo==='despesa'&&x.status==='pendente');
+   const pending=(ledger?.open??tx).filter(x=>x.tipo==='despesa'&&x.status==='pendente');
    return answer(pending.length?`Há ${pending.length} contas a pagar, no total de ${money(sum(pending,'valor'))}.`:'Não há contas a pagar registradas.',pending.length?money(sum(pending,'valor')):undefined,'Contas a pagar');
   }
   const month=tx.filter(x=>val(x.data_competencia)>=start&&val(x.data_competencia)<end),expenses=month.filter(x=>x.tipo==='despesa');

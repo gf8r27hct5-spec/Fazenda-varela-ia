@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getFarmAlerts } from '@/lib/farm-alerts';
 import { confirmedSaleCost,saleCostSummary } from '@/lib/sale-cost-classification';
 import { financeFacts } from '@/lib/finance-insights';
+import {readSettlementLedger} from '@/lib/settlement-reader';
 import { purchasePriceHistory } from '@/lib/purchase-prices';
 import {observations,summarize} from '@/lib/herd-intelligence';
 
@@ -86,13 +87,14 @@ export async function collectFarmFacts(db:Db,farmId:string,selected:Topic[],from
  if(selected.includes('financeiro'))['transacoes','centros_custo','lotes','animais'].forEach(x=>tables.add(x));
  if(selected.includes('estoque'))['estoque','movimentacoes_estoque','transacoes'].forEach(x=>tables.add(x));
  if(selected.includes('vendas'))['saidas_corte','animais','lotes','transacoes'].forEach(x=>tables.add(x));
- const entries=await Promise.all([...tables].map(async table=>[table,await read(db,farmId,table)] as const));
+ const ledger=process.env.SETTLEMENT_REVIEW_ENABLED==='true'&&(tables.has('transacoes')||selected.includes('alertas'))?await readSettlementLedger(db,farmId):null;
+ const entries=await Promise.all([...tables].map(async table=>[table,table==='transacoes'&&ledger?ledger.competence:await read(db,farmId,table)] as const));
  const data=Object.fromEntries(entries) as Record<string,Row[]>;
  const animals=data.animais||[],lots=data.lotes||[],weights=data.pesagens||[],tx=data.transacoes||[];
  const animalName=(id:unknown)=>name(animals.find(a=>a.id===id)||{identificacao:'sem vínculo'});
  const lotName=(id:unknown)=>txt(lots.find(l=>l.id===id)?.nome||'sem lote');
  const facts:Record<string,unknown>={today,periodo:{from,to},dominios:selected};
- if(selected.includes('alertas')){const {alerts}=await getFarmAlerts(db,farmId);facts.alertas=alerts.map(a=>({gravidade:a.severity,modulo:a.module,titulo:a.title,motivo:a.reason,dado:a.evidence,data:a.date,acao_sugerida:a.action}));}
+ if(selected.includes('alertas')){const {alerts}=await getFarmAlerts(db,farmId,Promise.resolve(ledger));facts.alertas=alerts.map(a=>({gravidade:a.severity,modulo:a.module,titulo:a.title,motivo:a.reason,dado:a.evidence,data:a.date,acao_sugerida:a.action}));}
  if(selected.includes('corte')){
   const beef=animals.filter(a=>a.sistema==='corte');
   const observed=observations(beef,weights,today);
@@ -104,7 +106,7 @@ export async function collectFarmFacts(db:Db,farmId:string,selected:Topic[],from
   facts.leite={vacas_e_crias:dairy.map(a=>{const latest=weights.filter(w=>w.animal_id===a.id).sort((x,y)=>date(y.data_pesagem).localeCompare(date(x.data_pesagem)))[0];return {brinco:a.identificacao,nome:a.nome,categoria:a.categoria,status:a.status,situacao_leite:a.situacao_leite,prenhe:a.prenhe,previsao_parto:a.proxima_previsao_parto,ultimo_parto:a.data_ultimo_parto,nascimento:a.data_nascimento,mae:a.mae_id?animalName(a.mae_id):null,situacao_cria:a.situacao_cria,desmame:a.data_desmame,peso_atual:latest?.peso_kg??a.peso_atual,pesagem_mais_recente:latest?.data_pesagem??null,producao_individual:milk.filter(m=>m.animal_id===a.id).map(m=>({data:m.data_producao,litros:m.litros,turno:m.turno,preco_litro:m.preco_litro}))}}),tanque:milk.filter(m=>!m.animal_id).map(m=>({data:m.data_producao,litros:m.litros,turno:m.turno})),partos:byDate(data.partos_leite||[],'data_parto',from,to).map(p=>({mae:animalName(p.mae_id),data:p.data_parto,crias:p.quantidade_crias,tipo:p.tipo_parto})),total_individual:sum(milk.filter(x=>x.animal_id),'litros'),total_tanque:sum(milk.filter(x=>!x.animal_id),'litros')};
  }
  if(selected.includes('sanidade'))facts.sanidade=byDate(data.manejos||[],'data_manejo',from,to).map(m=>({animal:m.animal_id?animalName(m.animal_id):null,lote:m.lote_id?lotName(m.lote_id):null,tipo:m.tipo,produto:m.produto,dose:m.dose,data:m.data_manejo,reforco:m.proxima_data,fim:m.data_fim,carencia_ate:m.data_fim_carencia}));
- if(selected.includes('financeiro')){const f=financeFacts(tx,data.centros_custo||[],today,from,to),period=byDate(tx,'data_competencia',f.periodo.inicio,f.periodo.fim),s=saleCostSummary(period);facts.financeiro={...f,destino_custos_venda_reais:Object.fromEntries(Object.entries(s).map(([k,v])=>[k,v/100])),criterio:'Somente venda é recuperável na venda; demais despesas permanecem no financeiro geral. Custos diretos de aquisição/saída são separados. A classificar não significa custo zero; não ratear automaticamente.'};}
+ if(selected.includes('financeiro')){const f=financeFacts(tx,data.centros_custo||[],today,from,to,ledger??undefined),period=byDate(tx,'data_competencia',f.periodo.inicio,f.periodo.fim),s=saleCostSummary(period);facts.financeiro={...f,destino_custos_venda_reais:Object.fromEntries(Object.entries(s).map(([k,v])=>[k,v/100])),criterio:'Somente venda é recuperável na venda; demais despesas permanecem no financeiro geral. Custos diretos de aquisição/saída são separados. A classificar não significa custo zero; não ratear automaticamente.'};}
  if(selected.includes('estoque'))facts.estoque={precos_compras:purchasePriceHistory(data.estoque||[],data.movimentacoes_estoque||[],byDate(tx,'data_competencia',from,to)),observacao_precos:'Preços históricos líquidos de compras recebidas por foto, na unidade cadastrada. Compare o mesmo produto e unidade, sem afirmar que um fornecedor é sempre mais barato; quantidades e datas diferem. Não são cotações atuais.',itens:(data.estoque||[]).map(i=>({nome:i.nome,categoria:i.categoria,unidade:i.unidade,ativo:i.ativo,quantidade:i.quantidade_atual,minimo:i.estoque_minimo,consumo_medio_dia:i.consumo_medio_dia,dias_restantes:num(i.consumo_medio_dia)&&Number(i.consumo_medio_dia)>0?Number(i.quantidade_atual)/Number(i.consumo_medio_dia):null,custo_medio:i.custo_medio})),movimentos:byDate(data.movimentacoes_estoque||[],'data_movimentacao',from,to).map(m=>({item:txt((data.estoque||[]).find(i=>i.id===m.estoque_id)?.nome||''),tipo:m.tipo,quantidade:m.quantidade,valor:m.valor_total,data:m.data_movimentacao,lote:m.lote_id?lotName(m.lote_id):null}))};
  if(selected.includes('vendas'))facts.vendas=byDate(data.saidas_corte||[],'data_saida',from,to).map(s=>({animal:animalName(s.animal_id),lote:lotName(s.lote_id),tipo:s.tipo,data:s.data_saida,peso_final:s.peso_final,receita:s.valor_venda,frete:s.frete,outras_despesas:s.outras_despesas,valor_compra:animals.find(a=>a.id===s.animal_id)?.valor_compra??null,custos_vinculados:sum(tx.filter(t=>t.animal_id===s.animal_id&&confirmedSaleCost(t)),'valor')}));
  return facts;
