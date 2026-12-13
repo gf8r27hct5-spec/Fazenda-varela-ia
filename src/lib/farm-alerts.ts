@@ -1,4 +1,5 @@
 import { financialDueAlerts } from './finance-due-alerts';
+import {readSettlementLedger,type SettlementLedger} from './settlement-reader';
 import { brazilToday, daysBetween, weightStats, type Animal, type Weight } from '@/lib/corte';
 import { milkDailyTotals } from '@/lib/farm';
 import { createClient } from '@/lib/supabase/server';
@@ -36,7 +37,7 @@ const plus=(d:string,days:number)=>new Date(Date.parse(`${d}T12:00:00Z`)+days*86
 const elapsed=(from:string,to:string)=>daysBetween(from,to);
 const positiveDays=(from:string,to:string)=>{const d=elapsed(from,to);return d!=null&&d>=0?d:null};
 
-export function calculateFarmAlerts(rows:AlertRows,settings:AlertSettings=DEFAULT_ALERT_SETTINGS,today=brazilToday()):FarmAlert[] {
+export function calculateFarmAlerts(rows:AlertRows,settings:AlertSettings=DEFAULT_ALERT_SETTINGS,today=brazilToday(),openBalances?:Row[]):FarmAlert[] {
   const alerts:FarmAlert[]=[];
   const add=(severity:AlertSeverity,module:string,id:string,title:string,reason:string,evidence:string,date:string,action:string,href:string)=>alerts.push({id:`${module}:${id}`,severity,module,title,reason,evidence,date,action,href});
   const cattle=rows.animais.filter(a=>a.sistema==='corte'&&a.status==='ativo');
@@ -115,7 +116,7 @@ export function calculateFarmAlerts(rows:AlertRows,settings:AlertSettings=DEFAUL
     if(recent.length&&earlier.length>=3){const weekly=recent.reduce((s,x)=>s+n(x.quantidade),0),baseline=earlier.reduce((s,x)=>s+n(x.quantidade),0)/4;if(baseline>0&&weekly>baseline*1.5)add('atencao','Estoque',`consumo:${id}`,`Consumo de ${name} acima do padrão`,`Saídas dos últimos 7 dias superaram em mais de 50% a média semanal das quatro semanas anteriores.`,`${fmt(weekly)} ${unit}/semana · padrão ${fmt(baseline)} ${unit}`,today,'Ver movimentações',href);}
   }
   const expenses=rows.transacoes.filter(x=>x.tipo==='despesa'&&x.status!=='cancelado'&&day(x.data_competencia)<=today);
-  for(const a of financialDueAlerts(rows.transacoes,today)){
+  for(const a of financialDueAlerts(openBalances??rows.transacoes,today)){
     const overdue=a.days<0,expense=a.kind==='despesa';
     add(overdue&&expense?'critico':'atencao','Financeiro',`${expense?'pagar':'receber'}:${a.id}`,
       expense?(overdue?'Conta vencida: ':'Conta próxima: ')+a.description:(overdue?'Recebimento atrasado: ':'Recebimento previsto: ')+a.description,
@@ -145,8 +146,9 @@ export async function getFarmAlertSettings(db:Db,farmId:string):Promise<AlertSet
  if(error)throw new Error('Não foi possível carregar as configurações dos alertas.');
  return {...DEFAULT_ALERT_SETTINGS,...Object.fromEntries(Object.keys(DEFAULT_ALERT_SETTINGS).map(key=>[key,data?.[key]??DEFAULT_ALERT_SETTINGS[key as keyof AlertSettings]]))} as AlertSettings;
 }
-export async function getFarmAlerts(db:Db,farmId:string){
- const [settings,...results]=await Promise.all([getFarmAlertSettings(db,farmId),...Object.entries(columns).map(([table,select])=>db.from(table).select(select).eq('fazenda_id',farmId).limit(1001))]);
- const entries=Object.keys(columns).map((key,index)=>{const result=results[index];if(result.error)throw new Error(`Falha ao consultar alertas de ${key}.`);if((result.data||[]).length>1000)throw new Error(`Há muitos registros em ${key} para analisar. Refine o período.`);return [key,result.data||[]];});
- return {settings,alerts:calculateFarmAlerts(Object.fromEntries(entries) as AlertRows,settings)};
+export async function getFarmAlerts(db:Db,farmId:string,providedLedger?:Promise<SettlementLedger|null>){
+ const ledger=await (providedLedger??(process.env.SETTLEMENT_REVIEW_ENABLED==='true'?readSettlementLedger(db,farmId):Promise.resolve(null)));
+ const [settings,...results]=await Promise.all([getFarmAlertSettings(db,farmId),...Object.entries(columns).map(([table,select])=>table==='transacoes'&&ledger?Promise.resolve({data:ledger.competence,error:null}):db.from(table).select(select).eq('fazenda_id',farmId).limit(1001))]);
+ const entries=Object.keys(columns).map((key,index)=>{const result=results[index];if(result.error)throw new Error(`Falha ao consultar alertas de ${key}.`);if(!(key==='transacoes'&&ledger)&&(result.data||[]).length>1000)throw new Error(`Há muitos registros em ${key} para analisar. Refine o período.`);return [key,result.data||[]];});
+ return {settings,alerts:calculateFarmAlerts(Object.fromEntries(entries) as AlertRows,settings,brazilToday(),ledger?.open)};
 }

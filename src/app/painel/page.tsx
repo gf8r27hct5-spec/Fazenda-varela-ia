@@ -4,15 +4,17 @@ import { Icon } from '@/components/icons';
 import { MonthlyChart, TrendChart } from '@/components/charts';
 import { farmContext, money, monthBounds, milkDailyTotals, number, sum } from '@/lib/farm';
 import { getFarmAlerts } from '@/lib/farm-alerts';
+import { readSettlementLedger } from '@/lib/settlement-reader';
 export const dynamic='force-dynamic';
 export default async function Dashboard(){
  const {db,farm}=await farmContext();const {start,end,label}=monthBounds();
- const [a,l,t,m,w,attention]=await Promise.all([
+ const ledgerPromise=process.env.SETTLEMENT_REVIEW_ENABLED==='true'?readSettlementLedger(db,farm.id):Promise.resolve(null);
+ const [a,l,t,m,w,attention,ledger]=await Promise.all([
  db.from('animais').select('id,valor_compra,status,sistema,criado_em').eq('fazenda_id',farm.id),
  db.from('lotes').select('id').eq('fazenda_id',farm.id).eq('sistema','corte').eq('ativo',true),
- (async()=>{type Tx={tipo:string;valor:number;status:string;categoria:string;data_competencia:string;data_pagamento:string|null};const data:Tx[]=[];for(let offset=0;;offset+=500){const r=await db.from('transacoes').select('id,tipo,valor,status,categoria,data_competencia,data_pagamento').eq('fazenda_id',farm.id).neq('status','cancelado').order('id').range(offset,offset+499);if(r.error)return {data:null,error:r.error};data.push(...(r.data||[]) as Tx[]);if((r.data||[]).length<500)return {data,error:null};}})(),
+ (async()=>{type Tx={tipo:string;valor:number;status:string;categoria:string;data_competencia:string;data_pagamento:string|null};const data:Tx[]=[];const ledger=await ledgerPromise;if(ledger)return {data:ledger.competence.map(x=>({tipo:String(x.tipo),valor:Number(x.valor),status:String(x.status),categoria:String(x.categoria||''),data_competencia:String(x.data_competencia||''),data_pagamento:typeof x.data_pagamento==='string'?x.data_pagamento:null})),error:null};for(let offset=0;;offset+=500){const r=await db.from('transacoes').select('id,tipo,valor,status,categoria,data_competencia,data_pagamento').eq('fazenda_id',farm.id).neq('status','cancelado').order('id').range(offset,offset+499);if(r.error)return {data:null,error:r.error};data.push(...(r.data||[]) as Tx[]);if((r.data||[]).length<500)return {data,error:null};}})(),
  db.from('producao_leite').select('litros,data_producao,animal_id').eq('fazenda_id',farm.id).gte('data_producao',start).lt('data_producao',end),
- db.from('pesagens').select('id,data_pesagem').eq('fazenda_id',farm.id).order('data_pesagem',{ascending:false}).limit(1),getFarmAlerts(db,farm.id)]);
+ db.from('pesagens').select('id,data_pesagem').eq('fazenda_id',farm.id).order('data_pesagem',{ascending:false}).limit(1),getFarmAlerts(db,farm.id,ledgerPromise),ledgerPromise]);
  if([a,l,t,m,w].some(r=>r.error)) throw new Error('Não foi possível carregar os indicadores.');
  const rural=await Promise.all([
  db.from('piquetes').select('id,area_ha').eq('fazenda_id',farm.id).eq('ativo',true).limit(500),
@@ -25,7 +27,7 @@ export default async function Dashboard(){
  const area=complete(0)&&plots.every(x=>x.area_ha!=null&&Number.isFinite(Number(x.area_ha)))?plots.reduce((s,x)=>s+Number(x.area_ha),0):null;
  const harvested=complete(2)&&harvest.every(x=>x.quantidade_kg!=null&&Number.isFinite(Number(x.quantidade_kg)))?harvest.reduce((s,x)=>s+Number(x.quantidade_kg),0):null;
  const all=(a.data||[]).filter(x=>x.status==='ativo'),beef=all.filter(x=>x.sistema!=='leite'),dairy=all.filter(x=>x.sistema==='leite'),tx=t.data||[],current=tx.filter(x=>x.data_competencia>=start&&x.data_competencia<end),income=current.filter(x=>x.tipo==='receita'),expense=current.filter(x=>x.tipo==='despesa');
- const pending=tx.filter(x=>x.tipo==='despesa'&&x.status==='pendente');const cash=tx.filter(x=>x.status==='pago'&&x.data_pagamento&&x.data_pagamento>=start&&x.data_pagamento<end).reduce((v,x)=>v+(x.tipo==='receita'?Number(x.valor):-Number(x.valor)),0);
+ const pending=ledger?ledger.open.filter(x=>x.tipo==='despesa').map(x=>({valor:Number(x.valor)})):tx.filter(x=>x.tipo==='despesa'&&x.status==='pendente');const cashRows=ledger?ledger.cash:tx;const cash=cashRows.filter(x=>x.status==='pago'&&typeof x.data_pagamento==='string'&&x.data_pagamento>=start&&x.data_pagamento<end).reduce((v,x)=>v+(x.tipo==='receita'?Number(x.valor):-Number(x.valor)),0);
  const valuation=beef.length&&beef.every(x=>x.valor_compra!=null)?sum(beef,'valor_compra'):null;
  const milkTotal=milkDailyTotals(m.data||[]).reduce((total,day)=>total+day.liters,0);
  const alerts=attention.alerts,critical=alerts.filter(x=>x.severity==='critico').length,warning=alerts.filter(x=>x.severity==='atencao').length;
