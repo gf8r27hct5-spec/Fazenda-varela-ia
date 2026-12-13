@@ -29,7 +29,7 @@ create table public.notas_fiscais(
  pagamento_original date,
  status_original text not null check(status_original in ('pago','pendente')),
  total_centavos bigint not null check(total_centavos between 1 and 1000000000),
- origem text not null check(origem in ('foto','xml')),
+ origem text not null check(origem in ('foto','xml','offline')),
  check(origem<>'xml' or chave_fiscal is not null),
  verificacao_fiscal text not null default 'nao_consultada' check(verificacao_fiscal='nao_consultada'),
  usuario_id uuid not null,
@@ -72,7 +72,7 @@ returns uuid language plpgsql security definer set search_path='' as $$
 declare u uuid:=auth.uid(); n uuid; tid uuid; h text; item jsonb; ordem int:=0; total numeric:=0; valor bigint; qtd numeric; centro uuid; descricao text; categoria text; unidade text; destino text; hoje date:=(statement_timestamp() at time zone 'America/Belem')::date;
 begin
  if u is null or not exists(select 1 from public.fazendas f where f.id=p_fazenda and f.proprietario_id=u) then raise exception 'Fazenda indisponível' using errcode='42501'; end if;
- if p_origem is null or p_origem not in ('foto','xml') or (p_origem='xml' and p_chave is null) then raise exception 'Origem ou chave XML inválida' using errcode='22023'; end if;
+ if p_origem is null or p_origem not in ('foto','xml','offline') or (p_origem='xml' and p_chave is null) then raise exception 'Origem ou chave XML inválida' using errcode='22023'; end if;
  if p_chave is not null and not private.chave_fiscal_valida(p_chave) then raise exception 'Chave fiscal inválida' using errcode='22023'; end if;
  if p_hash is null or p_hash !~ '^[a-f0-9]{64}$' or (p_identidade is not null and p_identidade !~ '^[a-f0-9]{64}$') then raise exception 'Identidade inválida' using errcode='22023'; end if;
  if p_fornecedor is null or length(btrim(p_fornecedor)) not between 1 and 180 or (p_numero is not null and length(btrim(p_numero)) not between 1 and 80)
@@ -100,7 +100,7 @@ begin
   h:=encode(sha256(convert_to(p_fazenda::text||':'||p_origem||':'||p_hash||':'||(ordem-1)::text,'UTF8')),'hex');
   tid:=(substring(h,1,8)||'-'||substring(h,9,4)||'-4'||substring(h,14,3)||'-a'||substring(h,18,3)||'-'||substring(h,21,12))::uuid;
   insert into public.transacoes(id,fazenda_id,tipo,categoria,descricao,valor,centro_custo_id,data_competencia,data_vencimento,data_pagamento,status,fornecedor_cliente,origem,destino_custo_venda,nota_identidade,observacoes)
-  values(tid,p_fazenda,'despesa',categoria,descricao,valor::numeric/100,centro,p_data,p_vencimento,p_pagamento,p_status,btrim(p_fornecedor),case when p_origem='xml' then 'importacao' else 'foto' end,destino,case when ordem=1 then p_identidade else null end,'Nota '||left(p_hash,16)||case when qtd is null then '' else ' | '||qtd::text||' '||coalesce(unidade,'') end);
+  values(tid,p_fazenda,'despesa',categoria,descricao,valor::numeric/100,centro,p_data,p_vencimento,p_pagamento,p_status,btrim(p_fornecedor),case when p_origem in ('xml','offline') then 'importacao' else 'foto' end,destino,case when ordem=1 then p_identidade else null end,'Nota '||left(p_hash,16)||case when qtd is null then '' else ' | '||qtd::text||' '||coalesce(unidade,'') end);
   insert into public.itens_nota_fiscal(fazenda_id,nota_id,transacao_id,ordem,descricao,categoria,quantidade,unidade,valor_centavos,centro_custo_original,destino_original)
   values(p_fazenda,n,tid,ordem,descricao,categoria,qtd,unidade,valor,centro,destino);
  end loop;

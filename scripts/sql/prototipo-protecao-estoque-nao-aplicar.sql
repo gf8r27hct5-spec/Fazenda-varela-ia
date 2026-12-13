@@ -18,7 +18,7 @@ begin
  if s.quantidade_atual>0 and coalesce(s.custo_medio,0)<=0 then raise exception 'Informe o custo médio do saldo anterior antes de receber' using errcode='22023'; end if;
  if digital then
   select * into n from public.notas_fiscais where fazenda_id=p_fazenda and id=i.nota_id;
-  if not found or t.valor*100<>i.valor_centavos or t.data_competencia<>n.data_emissao or p_data<n.data_emissao or (n.origem='xml')<>(t.origem='importacao') then raise exception 'Documento ou valor original divergente' using errcode='22023'; end if;
+  if not found or t.valor*100<>i.valor_centavos or t.data_competencia<>n.data_emissao or p_data<n.data_emissao or (n.origem in ('xml','offline'))<>(t.origem='importacao') then raise exception 'Documento ou valor original divergente' using errcode='22023'; end if;
   if i.quantidade is null or i.quantidade<=0 or i.unidade is null then raise exception 'Quantidade ou unidade original não informada' using errcode='22023'; end if;
   u1:=lower(btrim(i.unidade));u2:=lower(btrim(s.unidade));
   if p_conversao is not null then

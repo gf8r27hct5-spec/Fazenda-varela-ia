@@ -9,7 +9,7 @@ export function fiscalHistoryFilters(input:Row):FiscalHistoryFilter{
  const start=day(input.inicio),end=day(input.fim);
  if((input.inicio&&!start)||(input.fim&&!end)||(start&&end&&start>end))throw Error('Período inválido.');
  const origin=str(input.origem),status=str(input.situacao);
- return {start,end,supplier:fiscalSearch(input.fornecedor).slice(0,180),product:fiscalSearch(input.produto).slice(0,180),reference:fiscalSearch(input.referencia).slice(0,80),origin:['foto','xml','sem_chave'].includes(origin)?origin:'',status:['pago','pendente','parcial','cancelado','divergente'].includes(status)?status:''};
+ return {start,end,supplier:fiscalSearch(input.fornecedor).slice(0,180),product:fiscalSearch(input.produto).slice(0,180),reference:fiscalSearch(input.referencia).slice(0,80),origin:['foto','xml','offline','sem_chave'].includes(origin)?origin:'',status:['pago','pendente','parcial','cancelado','divergente'].includes(status)?status:''};
 }
 export type FiscalStatus='pago'|'pendente'|'parcial'|'cancelado'|'divergente';
 export const fiscalStatusLabels:Record<FiscalStatus,string>={pago:'Pago',pendente:'Pendente',parcial:'Parcialmente pago',cancelado:'Cancelado',divergente:'Revisar vínculos'};

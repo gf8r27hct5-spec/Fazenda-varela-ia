@@ -86,3 +86,6 @@ O build gera um bundle local diretamente dos módulos TypeScript fiscal-key e fi
 
 ### Plano de homologação integral V3
 Importação XML aprovada no run 49137641997. Ordem e matriz de entrega em docs/homologacao-v3-30-dias.md. Alertas financeiros in-app passam a incluir contas a receber pendentes além de pagar, com validação de datas/centavos e exclusão de registros repetidos. Não é push e não considera parcelas não integradas. Baseline de 30 dias em memória roda na CI com cálculos reais; não constitui homologação completa, que exige banco isolado e UI/API. Nenhum dado real alterado.
+
+### Sincronização fiscal — servidor candidato
+Alertas e baseline mensal aprovados no run 49138111337. Novo RPC de notas offline usa o escritor atômico da central fiscal, origem explícita offline, recibo privado e reapresentação idempotente. Histórico e regras candidatas de recebimento aceitam origem offline com transação importacao. Flag OFFLINE_NOTE_SYNC_ENABLED desativada. Bloqueio preliminar de nota ou despesa semelhante por fornecedor/data/total; não cobre todas as compras divididas ou concorrência com escritores online. Falta fila do aparelho, conciliação ampla e revisão de identidade, recebimento na interface, QA real de API e integração. Não aplicar protótipos em produção.
