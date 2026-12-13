@@ -42,6 +42,7 @@ create table public.manejos(id uuid primary key default gen_random_uuid(),fazend
 \ir qa-cancelamento-compromisso.sql
 \ir prototipo-parcelas-nao-aplicar.sql
 \ir prototipo-estorno-nao-aplicar.sql
+\ir prototipo-conferencia-saldos-nao-aplicar.sql
 \ir prototipo-central-fiscal-nao-aplicar.sql
 \ir prototipo-sync-nota-offline-nao-aplicar.sql
 \ir prototipo-recebimento-fiscal-estoque-nao-aplicar.sql
@@ -82,7 +83,7 @@ create temp table qa_month_snapshots(dia date,entries jsonb,payments jsonb,rever
 grant insert,select on qa_month_snapshots to authenticated;
 set local role authenticated;
 do $$
-declare f uuid:='10000000-0000-4000-8000-000000000001';l uuid:='40000000-0000-4000-8000-000000000001';s uuid:='50000000-0000-4000-8000-000000000001';p uuid:='60000000-0000-4000-8000-000000000001';silo uuid:='70000000-0000-4000-8000-000000000001';c uuid:='30000000-0000-4000-8000-000000000001';g uuid:='30000000-0000-4000-8000-000000000003';start_day date:=(now() at time zone 'America/Belem')::date-29;d date;i int;r jsonb;payload jsonb;op uuid;tid uuid;a record;piq uuid;area uuid:='80000000-0000-4000-8000-000000000001';safra uuid:=gen_random_uuid();colheita uuid:=gen_random_uuid();novo_silo uuid:='70000000-0000-4000-8000-000000000002';adubo_tx uuid;colheita_tx uuid;func uuid:=gen_random_uuid();folha uuid;compra_tx uuid;nota_tx uuid;saida_id uuid;leite_tx uuid;leite_centro uuid:='30000000-0000-4000-8000-000000000002';cow1 uuid:=gen_random_uuid();cow2 uuid:=gen_random_uuid();birth uuid;calf uuid;ids uuid[];manejo_count integer;pag1 uuid:=gen_random_uuid();pag2 uuid:=gen_random_uuid();pag3 uuid:=gen_random_uuid();req1 uuid:=gen_random_uuid();estorno uuid:=gen_random_uuid();cancelado uuid:=gen_random_uuid();
+declare f uuid:='10000000-0000-4000-8000-000000000001';l uuid:='40000000-0000-4000-8000-000000000001';s uuid:='50000000-0000-4000-8000-000000000001';plano_uuid uuid:='60000000-0000-4000-8000-000000000001';silo uuid:='70000000-0000-4000-8000-000000000001';c uuid:='30000000-0000-4000-8000-000000000001';g uuid:='30000000-0000-4000-8000-000000000003';start_day date:=(now() at time zone 'America/Belem')::date-29;d date;i int;r jsonb;payload jsonb;op uuid;tid uuid;a record;piq uuid;area uuid:='80000000-0000-4000-8000-000000000001';safra uuid:=gen_random_uuid();colheita uuid:=gen_random_uuid();novo_silo uuid:='70000000-0000-4000-8000-000000000002';adubo_tx uuid;colheita_tx uuid;func uuid:=gen_random_uuid();folha uuid;compra_tx uuid;nota_tx uuid;saida_id uuid;leite_tx uuid;leite_centro uuid:='30000000-0000-4000-8000-000000000002';cow1 uuid:=gen_random_uuid();cow2 uuid:=gen_random_uuid();birth uuid;calf uuid;ids uuid[];manejo_count integer;pag1 uuid:=gen_random_uuid();pag2 uuid:=gen_random_uuid();pag3 uuid:=gen_random_uuid();req1 uuid:=gen_random_uuid();estorno uuid:=gen_random_uuid();cancelado uuid:=gen_random_uuid();
 begin
  payload:=jsonb_build_object('modo_fiscal','sem_chave','chave',null,'fornecedor','Fornecedor mensal QA','numero_documento','M-001','data_emissao',start_day,'status','pendente','vencimento',start_day+15,'pagamento',null,'total_centavos',400000,'itens',jsonb_build_array(jsonb_build_object('descricao','Concentrado','categoria','Alimentação','centro_custo_id',c,'destino','venda','valor_centavos',400000,'quantidade',2000,'unidade','kg')));
  op:=gen_random_uuid();r:=public.sincronizar_nota_offline(f,op,payload);
@@ -114,8 +115,8 @@ begin
  d:=start_day+i;
  op:=gen_random_uuid();r:=public.sincronizar_leite_offline(f,op,d,85,2.5);if r->>'status' is distinct from 'confirmado' then raise exception 'leite dia % %',i+1,r;end if;
  r:=public.sincronizar_leite_offline(f,op,d,85,2.5);if r->>'reenvio' is distinct from 'true' then raise exception 'reenvio leite %',r;end if;
- op:=gen_random_uuid();r:=public.sincronizar_consumo_offline(f,op,p,l,s,d,60000,40,'Trato QA','venda');if r->>'status' is distinct from 'confirmado' then raise exception 'ração dia % %',i+1,r;end if;
- r:=public.sincronizar_consumo_offline(f,op,p,l,s,d,60000,40,'Trato QA','venda');if r->>'reenvio' is distinct from 'true' then raise exception 'reenvio ração %',r;end if;
+ op:=gen_random_uuid();r:=public.sincronizar_consumo_offline(f,op,plano_uuid,l,s,d,60000,40,'Trato QA','venda');if r->>'status' is distinct from 'confirmado' then raise exception 'ração dia % %',i+1,r;end if;
+ r:=public.sincronizar_consumo_offline(f,op,plano_uuid,l,s,d,60000,40,'Trato QA','venda');if r->>'reenvio' is distinct from 'true' then raise exception 'reenvio ração %',r;end if;
  op:=gen_random_uuid();r:=public.sincronizar_silagem_offline(f,op,silo,l,d,800000,40,'Trato QA','venda');if r->>'status' is distinct from 'confirmado' then raise exception 'silagem dia % %',i+1,r;end if;
  r:=public.sincronizar_silagem_offline(f,op,silo,l,d,800000,40,'Trato QA','venda');if r->>'reenvio' is distinct from 'true' then raise exception 'reenvio silagem %',r;end if;
  if i%2=0 then select id into piq from public.piquetes where fazenda_id=f and id<>area order by nome offset (i/2) limit 1;perform public.rotacionar_piquete(f,l,piq,d);end if;
@@ -220,7 +221,9 @@ begin
  values(f,saida_id,90,120,0,0,0,0,'Conferência QA dos custos selecionados do lote');
  end loop;
  end if;
- insert into qa_month_snapshots values(d,(select coalesce(jsonb_agg(to_jsonb(t) order by t.id),'[]') from public.transacoes t where fazenda_id=f),(select coalesce(jsonb_agg(to_jsonb(p) order by p.id),'[]') from public.pagamentos_transacao p where fazenda_id=f),(select coalesce(jsonb_agg(to_jsonb(e) order by e.id),'[]') from public.estornos_pagamento e where fazenda_id=f),(select coalesce(jsonb_agg(to_jsonb(m) order by m.id),'[]') from public.manejos m where fazenda_id=f));
+ r:=public.conferir_saldos_financeiros(f);
+ insert into qa_month_snapshots values(d,r->'entries',r->'payments',r->'reversals',(select coalesce(jsonb_agg(to_jsonb(m) order by m.id),'[]') from public.manejos m where fazenda_id=f));
+ if jsonb_array_length(r->'centers')<>3 then raise exception 'Centros do relatório divergentes';end if;
  raise notice 'MONTH_QA day=% date=% milk=85 feed_kg=60 silage_kg=800 animals=40',i+1,d;
  end loop;
  -- Dairy history has a distinct herd and no automatic revenue or stock posting.
@@ -238,6 +241,7 @@ begin
  if not exists(select 1 from public.animais where id=cow2 and prenhe=true and data_cobertura=start_day+15 and touro_semen='Nova cobertura QA' and proxima_previsao_parto=start_day+300) then raise exception 'Parto retroativo apagou prenhez';end if;
  begin update public.partos_leite set observacoes='alterado' where id=birth;raise exception 'Histórico de parto editável';exception when insufficient_privilege then null;end;
  r:=public.sincronizar_silagem_offline(f,gen_random_uuid(),silo,l,d,7000000,40,'Excesso QA','venda');if r->>'motivo' is distinct from 'fornecimento_na_data' then raise exception 'duplicidade diária %',r;end if;
+ begin perform public.conferir_saldos_financeiros('10000000-0000-4000-8000-000000000002');raise exception 'Conferência externa aceita';exception when insufficient_privilege then null;end;
  begin perform public.sincronizar_leite_offline('10000000-0000-4000-8000-000000000002',gen_random_uuid(),d,85,2.5);raise exception 'acesso externo';exception when insufficient_privilege then null;end;
 end $$;
 reset role;
