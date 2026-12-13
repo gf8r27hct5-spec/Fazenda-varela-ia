@@ -429,7 +429,7 @@ export async function createTransaction(form:FormData){
  if(lot){const {data}=await db.from('lotes').select('id').eq('id',lot).eq('fazenda_id',id).maybeSingle();if(!data)fail('registrar')}
  if(center){const {data}=await db.from('centros_custo').select('id').eq('id',center).eq('fazenda_id',id).maybeSingle();if(!data)fail('registrar')}
  const {error}=await db.from('transacoes').insert({fazenda_id:id,tipo,valor,descricao,categoria,data_competencia:day,data_vencimento:due||null,data_pagamento:status==='pago'?paid||null:null,status,fornecedor_cliente:supplier||null,lote_id:lot||null,centro_custo_id:center||null,origem:'manual',destino_custo_venda:destination});
- if(error)fail('registrar');revalidatePath('/painel/financeiro');done('registrar')
+ if(error?.code==='23505'&&tipo==='despesa')redirect('/painel/notas/conferir?bloqueio=1');if(error)fail('registrar');revalidatePath('/painel/financeiro');done('registrar')
 }
 
 const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);

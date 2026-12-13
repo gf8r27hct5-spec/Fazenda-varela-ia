@@ -44,3 +44,30 @@ begin
 end $$;
 revoke all on function private.verificar_transacao_compra_fiscal() from public,anon,authenticated;
 create trigger transacao_compra_fiscal_guard before insert or update of fazenda_id,tipo,origem,valor,data_competencia,fornecedor_cliente,status on public.transacoes for each row execute function private.verificar_transacao_compra_fiscal();
+
+-- Read-only review: candidates are not proof that documents are duplicates.
+create function private.conferir_compra_semelhante(p_fazenda uuid,p_data date,p_total bigint,p_fornecedor text)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare u uuid:=auth.uid(); out jsonb;
+begin
+ if u is null or not exists(select 1 from public.fazendas f where f.id=p_fazenda and f.proprietario_id=u) then raise exception 'Acesso negado' using errcode='42501';end if;
+ if p_data is null or p_total is null or p_total not between 1 and 1000000000 or length(coalesce(p_fornecedor,''))>180 then raise exception 'Dados inválidos' using errcode='22023';end if;
+ with candidates as (
+ select 'transacao'::text as tipo,t.id,t.descricao as descricao,t.fornecedor_cliente as fornecedor,t.valor*100 as centavos,t.status,t.origem,t.data_competencia as data,null::text as numero
+ from public.transacoes t where t.fazenda_id=p_fazenda and t.tipo='despesa' and t.status is distinct from 'cancelado' and t.data_competencia=p_data and t.valor*100=p_total and t.origem in ('manual','foto','importacao')
+ and private.compra_fornecedor_compativel(t.fornecedor_cliente,p_fornecedor)
+ union all
+ select 'nota'::text,n.id,'Documento fiscal',n.fornecedor,n.total_centavos,'conferir',n.origem,n.data_emissao,n.numero_documento
+ from public.notas_fiscais n where n.fazenda_id=p_fazenda and n.data_emissao=p_data and n.total_centavos=p_total and private.compra_fornecedor_compativel(n.fornecedor,p_fornecedor)
+ and exists(select 1 from public.itens_nota_fiscal i join public.transacoes t on t.fazenda_id=i.fazenda_id and t.id=i.transacao_id where i.fazenda_id=n.fazenda_id and i.nota_id=n.id and t.status is distinct from 'cancelado')
+ ), limited as (select * from candidates order by tipo,id limit 101)
+ select jsonb_build_object('candidatos',coalesce(jsonb_agg(to_jsonb(limited) order by tipo,id),'[]'::jsonb)) into out from limited;
+ if jsonb_array_length(out->'candidatos')>100 then raise exception 'Muitos resultados; refine a conferência' using errcode='22023';end if;
+ return out;
+end $$;
+revoke all on function private.conferir_compra_semelhante(uuid,date,bigint,text) from public,anon,authenticated;
+grant execute on function private.conferir_compra_semelhante(uuid,date,bigint,text) to authenticated;
+create function public.conferir_compra_semelhante(p_fazenda uuid,p_data date,p_total bigint,p_fornecedor text)
+returns jsonb language sql stable security invoker set search_path='' as $$select private.conferir_compra_semelhante(p_fazenda,p_data,p_total,p_fornecedor)$$;
+revoke all on function public.conferir_compra_semelhante(uuid,date,bigint,text) from public,anon,authenticated;
+grant execute on function public.conferir_compra_semelhante(uuid,date,bigint,text) to authenticated;

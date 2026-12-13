@@ -70,3 +70,15 @@ const manuals=Number(psql("select count(*) from public.transacoes where origem='
 assert.equal(notes+manuals,1,JSON.stringify({a,b}));assert.equal(Number(psql("select sum(valor) from public.transacoes where fornecedor_cliente="+quote(raceDoc.fornecedor)+";").stdout.trim()),250);
 assert.ok(a.status===0||/23505/.test(a.stderr));assert.equal(b.status,0);assert.match(b.stdout,/"status": "(confirmado|conflito)"/);
 console.log('OFFLINE_PURCHASE_RACE_QA PASS two simultaneous writers, one purchase, exact total');
+
+const reviewSql=(f,supplier,cents)=>"select public.conferir_compra_semelhante("+[f,today,cents,supplier].map(quote).join(',')+");";
+const reviewResult=psql(prefix()+reviewSql(farm,doc.fornecedor,25000)+"commit;");
+const candidates=JSON.parse(reviewResult.stdout.split('\n').find(l=>l.startsWith('{'))).candidatos;
+assert.equal(candidates.length,1);assert.equal(candidates[0].tipo,'nota');assert.equal(candidates[0].id,first.body.nota_id);
+const itemReview=psql(prefix()+reviewSql(farm,doc.fornecedor,17000)+"commit;");
+assert.equal(JSON.parse(itemReview.stdout.split('\n').find(l=>l.startsWith('{'))).candidatos[0].tipo,'transacao');
+const otherReview=psql(prefix()+reviewSql(farm,'Outro fornecedor',25000)+"commit;");
+assert.deepEqual(JSON.parse(otherReview.stdout.split('\n').find(l=>l.startsWith('{'))).candidatos,[]);
+const external=psql(prefix()+reviewSql('10000000-0000-4000-8000-000000000002',doc.fornecedor,25000)+"commit;",true);
+assert.notEqual(external.status,0);assert.match(external.stderr,/42501/);
+console.log('PURCHASE_REVIEW_QA PASS document and item candidates, supplier distinction and farm isolation');

@@ -42,6 +42,7 @@ export default async function History({searchParams}:{searchParams:Promise<Param
  const priceData=fiscalPurchasePrices(history,filter.product),pricePages=Math.max(1,Math.ceil(priceData.products.length/15)),pricePage=Math.min(pricePages,Math.max(1,/^\d{1,6}$/.test(raw.precos||'')?Number(raw.precos):1));
  const pageLink=(p:number,pp=pricePage)=>{const query=new URLSearchParams();for(const k of ['inicio','fim','fornecedor','produto','referencia','origem','situacao'] as const)if(typeof raw[k]==='string'&&raw[k])query.set(k,raw[k]);query.set('pagina',String(p));query.set('precos',String(pp));return '/painel/notas/historico?'+query.toString()};
  return shell(<>
+ <Card title="Conferir possíveis duplicidades"><p className="section-note">Compare uma compra bloqueada com as notas e despesas já registradas. A coincidência não prova duplicidade e nenhuma alteração é automática.</p><Link className="text-link" href="/painel/notas/conferir">Abrir conferência de compras</Link></Card>
  <Card title="Pesquisar documentos"><form className="entry-form" method="get">
  <label>Fornecedor<input name="fornecedor" maxLength={180} defaultValue={raw.fornecedor||''}/></label><label>Produto<input name="produto" maxLength={180} defaultValue={raw.produto||''}/></label><label>Número ou chave fiscal<input name="referencia" maxLength={80} defaultValue={raw.referencia||''}/></label>
  <label>Emissão a partir de<input type="date" name="inicio" defaultValue={filter.start}/></label><label>Emissão até<input type="date" name="fim" defaultValue={filter.end}/></label>
