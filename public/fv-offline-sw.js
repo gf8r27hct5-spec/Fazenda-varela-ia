@@ -1,6 +1,6 @@
 /* Only the explicitly listed, public offline shell is cached. Never cache authenticated HTML, RSC, API, or mutations. */
-const CACHE='fv-offline-shell-v23';
-const SHELL=['/offline-fazenda.html','/offline-fazenda.js','/offline-fazenda.css','/icon.svg','/offline-jsqr.js','/offline-jsqr.LICENSE.txt','/offline-fiscal-xml.js'];
+const CACHE='fv-offline-shell-v24';
+const SHELL=['/offline-fazenda.html','/offline-fazenda.js','/offline-fazenda.css','/icon.svg','/offline-jsqr.js','/offline-jsqr.LICENSE.txt','/offline-fiscal-xml.js','/offline-calculator-core.js','/offline-calculator-ui.js'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(SHELL.map(path=>new Request(path,{cache:'reload',credentials:'omit'})));await self.skipWaiting();})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const name of await caches.keys())if(name.startsWith('fv-offline-shell-')&&name!==CACHE)await caches.delete(name);await self.clients.claim();})()));
 self.addEventListener('fetch',event=>{

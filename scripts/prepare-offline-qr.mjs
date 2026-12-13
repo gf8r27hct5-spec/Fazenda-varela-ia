@@ -18,3 +18,11 @@ const keyCode=await compile('fiscal-key'),xmlCode=await compile('fiscal-xml');
 const bundle='(function(){"use strict";const key={exports:{}},xml={exports:{}};\n(function(exports,require,module){\n'+keyCode+'\n})(key.exports,()=>{throw Error("Unexpected dependency")},key);\n(function(exports,require,module){\n'+xmlCode+'\n})(xml.exports,n=>{if(n!=="./fiscal-key")throw Error("Unexpected dependency");return key.exports},xml);\nwindow.offlineFiscalXml=Object.freeze({parse:xml.exports.parseFiscalXml});\n})();\n';
 await writeFile(new URL('../public/offline-fiscal-xml.js',import.meta.url),bundle);
 console.log('OFFLINE_XML_ASSET_READY');
+
+// Calculator code is generated from the same pure modules as the online calculators.
+const calcModules=['purchase-simulator','supplement-plan','silo-capacity','agronomy-calculator','feed-recipe'];
+let calcBundle='(function(){"use strict";const modules={};\n';
+for(const name of calcModules){const code=await compile(name);calcBundle+='modules['+JSON.stringify(name)+']={exports:{}};\n(function(exports,require,module){\n'+code+'\n})(modules['+JSON.stringify(name)+'].exports,()=>{throw Error("Unexpected calculator dependency")},modules['+JSON.stringify(name)+']);\n';}
+calcBundle+='window.offlineCalculators=Object.freeze(Object.assign({},...Object.values(modules).map(m=>m.exports)));\n})();\n';
+await writeFile(new URL('../public/offline-calculator-core.js',import.meta.url),calcBundle);
+console.log('OFFLINE_CALCULATORS_ASSET_READY');

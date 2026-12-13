@@ -8,3 +8,5 @@ node_modules/
 /public/offline-jsqr.LICENSE.txt
 
 /public/offline-fiscal-xml.js
+
+/public/offline-calculator-core.js
