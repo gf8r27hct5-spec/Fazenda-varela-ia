@@ -27,22 +27,23 @@ export async function POST(req:NextRequest){
    }
  }
  // Nutrition is an optional snapshot extension. An unavailable module must not prevent the herd copy.
- let feedAvailable=true;const plans:object[]=[],stock:object[]=[];
+ let plansAvailable=true,stockAvailable=true;const plans:object[]=[],stock:object[]=[];
  for(const table of ['planos_suplementacao','estoque'] as const){
    let cursor:string|null=null;const rows=table==='planos_suplementacao'?plans:stock;
    for(let page=0;page<101;page++){
      const fields=table==='planos_suplementacao'?'id,lote_id,inicio,dias,produto_snapshot':'id,nome,unidade,quantidade_atual,ativo';
      let q=db.from(table).select(fields).eq('fazenda_id',farm.id).order('id').limit(500);
      if(cursor)q=q.gt('id',cursor);
-     const result=await q;if(result.error||!result.data){feedAvailable=false;break;}
+     const result=await q;if(result.error||!result.data){if(table==='estoque')stockAvailable=false;else plansAvailable=false;break;}
      const batch=result.data as unknown as {id:string}[];
      rows.push(...batch);if(batch.length<500)break;
-     cursor=batch[batch.length-1].id;if(page===100)feedAvailable=false;
+     cursor=batch[batch.length-1].id;if(page===100){if(table==='estoque')stockAvailable=false;else plansAvailable=false;}
    }
-   if(!feedAvailable)break;
+   // Keep the two optional snapshots independent.
  }
  // Copy only minimal plan/product linkage, not arbitrary metadata from the product snapshot.
+ const feedAvailable=plansAvailable&&stockAvailable;
  const feedPlans=feedAvailable?plans.map(row=>{const p=row as {id:string,lote_id:string,inicio:string,dias:number,produto_snapshot?:{estoque_id?:string}};return {id:p.id,lote_id:p.lote_id,inicio:p.inicio,dias:p.dias,estoque_id:p.produto_snapshot?.estoque_id??null};}):[];
- return reply({version:1,owner:user.id,farm:{id:farm.id,nome:farm.nome},downloadedAt:new Date().toISOString(),animals,lots,centers,feedAvailable,feedPlans,feedStock:feedAvailable?stock:[]});
+ return reply({version:1,owner:user.id,farm:{id:farm.id,nome:farm.nome},downloadedAt:new Date().toISOString(),animals,lots,centers,feedAvailable,feedPlans,stockAvailable,feedStock:stockAvailable?stock:[]});
  }catch{return reply({error:'Não foi possível atualizar a cópia.'},503);}
 }

@@ -8,3 +8,5 @@ select{width:100%;font:inherit;padding:12px;border:1px solid #809a8b;border-radi
 #save-expense{margin-top:12px}#expense-drafts li{padding:8px 0;overflow-wrap:anywhere}
 
 #milk-feedback,#expense-feedback{font-weight:600;min-height:1.2em}
+
+#inventory-filter{margin-bottom:8px}#inventory table{min-width:340px}#inventory-status{font-size:.95rem}
