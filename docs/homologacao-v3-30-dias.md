@@ -121,3 +121,6 @@ Novo RPC invoker de parcela exige proprietário, UUID de operação, valor em ce
 
 ### Auditoria atual de infraestrutura
 Consulta somente leitura de 13/12 confirma 36 tabelas públicas com RLS, sem privilégios anônimos pesquisados; 42 migrações. Inventário e comparação com manifesto em docs/gate-recuperacao-infraestrutura-v3.md. Advisor sinaliza proteção de senhas vazadas desativada. Sem DDL, alterações de configuração ou publicação.
+
+### Ensaio das dependências de migração
+49171774553 aprovado no candidato de inventário. Novo ensaio remove 15 stubs do teste de exportação: usa SQL original de alertas, suplementos, histórico, revisões, receitas, fabricação, custeio, distribuição e estornos. Fabrica 20 kg, estorna; fabrica 30 kg, registra custeio e estorna consumo de 5 kg. Exportação exige 48 definições de tabelas sem stubs e inclui esses históricos; permanece rollback integral. Base mensal sintética; não é clone de produção nem migração definitiva. Nova CI pendente. Produção intacta.

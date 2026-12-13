@@ -1,22 +1,19 @@
 -- Actual logical export RPC against the completed disposable monthly scenario.
--- Some modules are absent from the monthly fixture. Explicit empty schema stubs
--- exercise the manifest contract only; they are NOT production DDL or recovery evidence.
+-- Load all missing table definitions from actual repository SQL, no empty stubs.
+-- Base monthly fixture remains synthetic, not a production schema clone.
 \set ON_ERROR_STOP on
 begin;
 do $$begin
  if current_database()<>'fazenda_mes_integrado_qa' or (select count(*) from public.fazendas where nome='Fazenda fictícia mensal')<>1 or (select count(*) from public.transacoes)<>126 then raise exception 'Banco de QA isolado obrigatório';end if;
 end $$;
+\ir qa-backup-esquema-complementar.sql
 create temp table qa_export_manifest(nome text primary key,simulada boolean not null);
 do $setup$
 declare t text;
 begin
  foreach t in array array['centros_custo','lotes','animais','pesagens','manejos','producao_leite','partos_leite','crias_parto_leite','saidas_corte','estoque','movimentacoes_estoque','funcionarios','piquetes','ocupacoes_piquetes','transacoes','auditoria_financeira','configuracoes_alertas','aplicacoes_adubacao','suplementos','planos_suplementacao','consumos_suplementacao','safras_silagem','colheitas_silagem','custos_silagem','silos','movimentos_silagem','analises_solo','silagem_cabecas_dia','planos_adubacao','historico_lotes_animais','fechamentos_recria','revisoes_destino_alimentacao','notas_fiscais','itens_nota_fiscal','conversoes_embalagem_fiscal','receitas_racao','versoes_receita_racao','ingredientes_receita_racao','fabricacoes_racao','ingredientes_fabricacao_racao','custeios_fabricacao_racao','itens_custeio_fabricacao_racao','saldos_fabricacao_racao','estornos_fabricacao_racao','itens_estorno_fabricacao_racao','estornos_consumo_suplemento','pagamentos_transacao','estornos_pagamento'] loop
-  if to_regclass('public.'||t) is null then
-   execute format('create table public.%I(id uuid primary key default gen_random_uuid(),fazenda_id uuid not null references public.fazendas(id))',t);
-   execute format('alter table public.%I enable row level security',t);
-   execute format('create policy qa_export_owner on public.%I for select to authenticated using(exists(select 1 from public.fazendas f where f.id=%I.fazenda_id and f.proprietario_id=auth.uid()))',t,t);
-   insert into qa_export_manifest values(t,true);
-  else insert into qa_export_manifest values(t,false);end if;
+  if to_regclass('public.'||t) is null then raise exception 'Tabela real ausente: %',t;end if;
+  insert into qa_export_manifest values(t,false);
   -- Fixture-only grant to exercise the export contract across original tables.
   -- Existing RLS is retained. Production grants need independent audit.
   execute format('grant select on public.%I to authenticated',t);
@@ -41,6 +38,7 @@ begin
   execute format('select coalesce(jsonb_agg(to_jsonb(r) order by to_jsonb(r)::text),''[]''::jsonb) from public.%I r where fazenda_id=$1',t) into expected using '10000000-0000-4000-8000-000000000001'::uuid;
   if expected is distinct from b->'dados'->t or jsonb_array_length(expected)<>(b->'contagens'->>t)::int then raise exception 'Exportação divergente: %',t;end if;
  end loop;
+ if (b->'contagens'->>'fabricacoes_racao')::int<>2 or (b->'contagens'->>'estornos_fabricacao_racao')::int<>1 or (b->'contagens'->>'itens_estorno_fabricacao_racao')::int<>2 or (b->'contagens'->>'estornos_consumo_suplemento')::int<>1 or (b->'contagens'->>'custeios_fabricacao_racao')::int<>1 or (b->'contagens'->>'itens_custeio_fabricacao_racao')::int<>1 then raise exception 'Histórico de fabricação e consumo ausente';end if;
  -- Rebuild the financial records and their real relationships in a private
  -- temporary namespace. No import into public tables.
  create temp table restore_transacoes(like public.transacoes including all);
@@ -55,7 +53,8 @@ begin
  if (select coalesce(sum(p.valor),0) from restore_pagamentos p where not exists(select 1 from restore_estornos e where e.pagamento_id=p.id))<>7960 then raise exception 'Saldo de parcelas restaurado divergente';end if;
  begin update restore_estornos set pagamento_id=gen_random_uuid();raise exception 'Estorno órfão permitido';exception when foreign_key_violation then null;end;
  select count(*) filter(where not simulada),count(*) filter(where simulada) into real_count,stubs from qa_export_manifest;
- raise notice 'LOGICAL_BACKUP_SQL_QA PASS 48 manifest entries, % existing fixture tables, % empty schema stubs, exact rows, restored transactions/payments/reversals with FKs',real_count,stubs;
+ if real_count<>48 or stubs<>0 then raise exception 'Manifesto incompleto';end if;
+ raise notice 'LOGICAL_BACKUP_SQL_QA PASS 48 actual repository table definitions, zero stubs, exact rows including manufacture and consumption reversals, financial recovery with FKs';
 end $check$;
 -- Missing table or permission must not produce a seemingly successful partial file.
 revoke select on public.estornos_pagamento from authenticated;

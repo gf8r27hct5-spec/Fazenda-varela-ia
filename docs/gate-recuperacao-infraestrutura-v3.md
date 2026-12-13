@@ -16,3 +16,6 @@ Consulta de catálogo somente leitura. Evidência: inventario-producao-2026-12-1
 5. Repetir testes autenticados, IA com foto/voz e offline no dispositivo. Não usar dados reais na homologação.
 
 Estado bloqueado. Não aplicar migrações ou ativar flags antes de completar gates.
+
+## Ensaio complementar sem tabelas vazias simuladas
+A ordem candidata é fiscal/recebimento/conversões → receitas → fabricação → custeio → distribuição → proteção/estornos → conciliação → exportação. Dependências já existentes na fixture mensal não são recriadas. Novo script complementar carrega DDL original dos 15 módulos ausentes, incluindo catálogos, histórico e revisões; usa RPCs de fabricação/custeio/consumo/estorno com dados fictícios. Adaptador do marcador estornado_em é exclusivo da fixture e não é migração. A exportação exige 48 definições reais e compara registros de fabricação/consumo/estornos. Ainda não equivale a baseline de produção: tabelas de base são sintéticas, privilégios de leitura auxiliares e validação completa do histórico remoto permanecem pendentes. Não aplicar os scripts na produção.
