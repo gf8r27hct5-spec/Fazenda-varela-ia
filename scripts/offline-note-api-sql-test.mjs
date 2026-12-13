@@ -143,3 +143,18 @@ assert.deepEqual(JSON.parse(balances),[[200,1.85],[20,4]]);
 assert.equal(psql('select count(*)||\'|\'||sum(valor) from public.transacoes;').stdout.trim(),originalTransactions);
 forceReceipt={data:null,error:null};assert.equal(await receive(),'/painel/estoque?erro=recebimento');forceReceipt=null;
 console.log('FISCAL_RECEIPT_ACTION_SQL_QA PASS actual server action and protected PostgreSQL receipt RPC, precision, gate, confirmation, packaging, duplicate and no extra expense');
+
+const unkeyed1={...doc,fornecedor:'Recibos numerados QA',numero_documento:'REC-001'},unkeyed2={...unkeyed1,numero_documento:'REC-002'};
+const u1={...payload,id:'40000000-0000-4000-8000-000000000041',documento:unkeyed1},u2={...payload,id:'40000000-0000-4000-8000-000000000042',documento:unkeyed2};
+const old=await request(u1);assert.equal(old.body.status,'confirmado');
+assert.equal((await request(u2)).body.motivo,'documento_semelhante');
+const decision={nota_comparada_id:old.body.nota_id,justificativa:'Dois recibos numerados diferentes conferidos no original.'};
+assert.equal((await request({...u2,documento:{...unkeyed2,numero_documento:'rec 001',revisao:decision}})).body.motivo,'documento_semelhante');
+assert.equal((await request({...u2,documento:{...unkeyed2,numero_documento:null,revisao:decision}})).status,400);
+assert.equal((await request({...u2,documento:{...unkeyed2,revisao:{...decision,nota_comparada_id:first.body.nota_id}}})).body.motivo,'documento_semelhante');
+const reviewedUnkeyed={...u2,documento:{...unkeyed2,revisao:decision}},unkeyedResult=await request(reviewedUnkeyed);
+assert.equal(unkeyedResult.body.status,'confirmado');assert.deepEqual((await request(reviewedUnkeyed)).body,{...unkeyedResult.body,reenvio:true});
+assert.equal(psql("select count(*) from offline_internal.notas_revisoes_distintas where chave_comparada is null and numero_comparado='REC-001';").stdout.trim(),'1');
+assert.equal(Number(psql("select sum(valor) from public.transacoes where fornecedor_cliente="+quote(unkeyed1.fornecedor)+";").stdout.trim()),500);
+assert.equal((await request({...reviewedUnkeyed,id:'40000000-0000-4000-8000-000000000043'})).body.motivo,'documento_semelhante');
+console.log('DISTINCT_NUMBERED_RECEIPT_QA PASS distinct document numbers, exact replay, unrelated and repeated reference rejected, audit');

@@ -28,12 +28,18 @@ export async function POST(req:NextRequest){
   if(!str(d.fornecedor,180)||!(d.numero_documento===null||str(d.numero_documento,80))||!day(d.data_emissao)||!(d.vencimento===null||day(d.vencimento))||!(d.pagamento===null||day(d.pagamento))||!['com_chave','sem_chave'].includes(String(d.modo_fiscal))||!['pago','pendente'].includes(String(d.status))||!(d.chave===null||typeof d.chave==='string'&&/^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$/.test(d.chave))||typeof d.total_centavos!=='number'||!Number.isSafeInteger(d.total_centavos)||d.total_centavos<1||d.total_centavos>1000000000||!Array.isArray(d.itens)||d.itens.length<1||d.itens.length>40)return reply({error:'Dados inválidos.'},400);
   const fiscal=reviewFiscalSelection(d.modo_fiscal,d.chave,d.data_emissao);
   if(!['valid','absent'].includes(fiscal.kind))return reply({error:'Identificação fiscal inválida.'},400);
-  let review:{chave_comparada:string;justificativa:string}|undefined;
+  let review:({chave_comparada:string}|{nota_comparada_id:string})&{justificativa:string}|undefined;
   if(d.revisao!==undefined){
-   if(!d.revisao||typeof d.revisao!=='object'||Array.isArray(d.revisao)||fiscal.kind!=='valid')return reply({error:'Revisão inválida.'},400);
+   if(!d.revisao||typeof d.revisao!=='object'||Array.isArray(d.revisao))return reply({error:'Revisão inválida.'},400);
    const r=d.revisao as Record<string,unknown>;
-   if(typeof r.chave_comparada!=='string'||validateFiscalKey(r.chave_comparada)?.key!==r.chave_comparada||r.chave_comparada===d.chave||typeof r.justificativa!=='string'||r.justificativa.trim().length<15||r.justificativa.length>500)return reply({error:'Revisão inválida.'},400);
-   review={chave_comparada:r.chave_comparada,justificativa:r.justificativa.trim()};
+   if(typeof r.justificativa!=='string'||r.justificativa.trim().length<15||r.justificativa.length>500)return reply({error:'Revisão inválida.'},400);
+   if(fiscal.kind==='valid'){
+    if(typeof r.chave_comparada!=='string'||validateFiscalKey(r.chave_comparada)?.key!==r.chave_comparada||r.chave_comparada===d.chave||r.nota_comparada_id!==undefined)return reply({error:'Revisão inválida.'},400);
+    review={chave_comparada:r.chave_comparada,justificativa:r.justificativa.trim()};
+   }else{
+    if(!uuid(r.nota_comparada_id)||r.chave_comparada!==undefined||typeof d.numero_documento!=='string'||!d.numero_documento.toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^0+/,'') )return reply({error:'Revisão inválida.'},400);
+    review={nota_comparada_id:r.nota_comparada_id,justificativa:r.justificativa.trim()};
+   }
   }
   const items=[];
   for(const raw of d.itens){

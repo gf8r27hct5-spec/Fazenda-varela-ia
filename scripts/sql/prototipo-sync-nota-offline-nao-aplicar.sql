@@ -10,11 +10,11 @@ create table offline_internal.notas_recibos(
 alter table offline_internal.notas_recibos enable row level security;
 revoke all on offline_internal.notas_recibos from public,anon,authenticated;
 create table offline_internal.notas_revisoes_distintas(
- fazenda_id uuid not null,operacao_id uuid not null,usuario_id uuid not null,nota_id uuid not null,nota_comparada_id uuid not null,chave_comparada text not null,justificativa text not null check(length(btrim(justificativa)) between 15 and 500),criado_em timestamptz not null default now(),primary key(fazenda_id,operacao_id),foreign key(fazenda_id,operacao_id) references offline_internal.notas_recibos(fazenda_id,operacao_id));
+ fazenda_id uuid not null,operacao_id uuid not null,usuario_id uuid not null,nota_id uuid not null,nota_comparada_id uuid not null,chave_comparada text,numero_comparado text,check((chave_comparada is null)<>(numero_comparado is null)),justificativa text not null check(length(btrim(justificativa)) between 15 and 500),criado_em timestamptz not null default now(),primary key(fazenda_id,operacao_id),foreign key(fazenda_id,operacao_id) references offline_internal.notas_recibos(fazenda_id,operacao_id));
 alter table offline_internal.notas_revisoes_distintas enable row level security;
 revoke all on offline_internal.notas_revisoes_distintas from public,anon,authenticated;
 create function offline_internal.sync_nota(f uuid,o uuid,p jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
-declare u uuid:=auth.uid(); r offline_internal.notas_recibos%rowtype; n uuid; chave text; fornecedor text; numero text; d date; venc date; pago date; st text; total bigint; itens jsonb; h text; ident text; norm text; i jsonb; revisao jsonb; comparada uuid; justificativa text; chave_anterior text; semelhantes integer;
+declare u uuid:=auth.uid(); r offline_internal.notas_recibos%rowtype; n uuid; chave text; fornecedor text; numero text; d date; venc date; pago date; st text; total bigint; itens jsonb; h text; ident text; norm text; i jsonb; revisao jsonb; comparada uuid; justificativa text; chave_anterior text; numero_anterior text; numero_normalizado text; semelhantes integer;
 begin
  if u is null or not exists(select 1 from public.fazendas z where z.id=f and z.proprietario_id=u) then raise exception 'Acesso negado' using errcode='42501';end if;
  if o is null or jsonb_typeof(p) is distinct from 'object' or octet_length(p::text)>100000 then raise exception 'Dados inválidos' using errcode='22023';end if;
@@ -38,10 +38,21 @@ begin
  select count(*) into semelhantes from public.notas_fiscais z where z.fazenda_id=f and lower(regexp_replace(btrim(z.fornecedor),'[[:space:]]+',' ','g'))=norm and z.data_emissao=d and z.total_centavos=total;
  revisao:=p->'revisao';
  if revisao is not null then
-  if jsonb_typeof(revisao) is distinct from 'object' or chave is null or not private.chave_fiscal_valida(chave) or jsonb_typeof(revisao->'justificativa') is distinct from 'string' or jsonb_typeof(revisao->'chave_comparada') is distinct from 'string' then raise exception 'Revisão inválida' using errcode='22023';end if;
-  justificativa:=btrim(revisao->>'justificativa');chave_anterior:=revisao->>'chave_comparada';
-  if length(justificativa) not between 15 and 500 or not private.chave_fiscal_valida(chave_anterior) or chave_anterior=chave then raise exception 'Revisão inválida' using errcode='22023';end if;
-  select z.id into comparada from public.notas_fiscais z where z.fazenda_id=f and z.chave_fiscal=chave_anterior and lower(regexp_replace(btrim(z.fornecedor),'[[:space:]]+',' ','g'))=norm and z.data_emissao=d and z.total_centavos=total;
+  if jsonb_typeof(revisao) is distinct from 'object' or jsonb_typeof(revisao->'justificativa') is distinct from 'string' then raise exception 'Revisão inválida' using errcode='22023';end if;
+  justificativa:=btrim(revisao->>'justificativa');
+  if length(justificativa) not between 15 and 500 then raise exception 'Revisão inválida' using errcode='22023';end if;
+  if chave is not null then
+   if not private.chave_fiscal_valida(chave) or jsonb_typeof(revisao->'chave_comparada') is distinct from 'string' or revisao ? 'nota_comparada_id' then raise exception 'Revisão inválida' using errcode='22023';end if;
+   chave_anterior:=revisao->>'chave_comparada';
+   if not private.chave_fiscal_valida(chave_anterior) or chave_anterior=chave then raise exception 'Revisão inválida' using errcode='22023';end if;
+   select z.id into comparada from public.notas_fiscais z where z.fazenda_id=f and z.chave_fiscal=chave_anterior and lower(regexp_replace(btrim(z.fornecedor),'[[:space:]]+',' ','g'))=norm and z.data_emissao=d and z.total_centavos=total;
+  else
+   -- Only two unkeyed, numbered documents. An owner must select the specific existing document.
+   if jsonb_typeof(revisao->'nota_comparada_id') is distinct from 'string' or coalesce(revisao->>'nota_comparada_id','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' or revisao ? 'chave_comparada' then raise exception 'Revisão inválida' using errcode='22023';end if;
+   numero_normalizado:=ltrim(regexp_replace(upper(coalesce(numero,'')),'[^A-Z0-9]','','g'),'0');
+   if length(numero_normalizado)<1 then raise exception 'Número do documento obrigatório' using errcode='22023';end if;
+   select z.id,z.numero_documento into comparada,numero_anterior from public.notas_fiscais z where z.fazenda_id=f and z.id=(revisao->>'nota_comparada_id')::uuid and z.chave_fiscal is null and lower(regexp_replace(btrim(z.fornecedor),'[[:space:]]+',' ','g'))=norm and z.data_emissao=d and z.total_centavos=total and length(ltrim(regexp_replace(upper(coalesce(z.numero_documento,'')),'[^A-Z0-9]','','g'),'0'))>0 and ltrim(regexp_replace(upper(z.numero_documento),'[^A-Z0-9]','','g'),'0')<>numero_normalizado;
+  end if;
   if semelhantes<>1 or comparada is null then return jsonb_build_object('id',o,'status','conflito','motivo','documento_semelhante');end if;
  elsif semelhantes>0 then return jsonb_build_object('id',o,'status','conflito','motivo','documento_semelhante');end if;
  -- Conservative: an existing manual purchase with matching date and amount needs human review.
@@ -55,7 +66,7 @@ begin
  n:=private.registrar_nota_fiscal(f,chave,h,null,fornecedor,numero,d,venc,pago,st,total,itens,'offline');
  exception when unique_violation then return jsonb_build_object('id',o,'status','conflito','motivo',case when sqlerrm='Possível duplicidade com despesa manual' then 'despesa_semelhante' else 'documento_semelhante' end);end;
  insert into offline_internal.notas_recibos values(f,o,u,p,n);
- if comparada is not null then insert into offline_internal.notas_revisoes_distintas(fazenda_id,operacao_id,usuario_id,nota_id,nota_comparada_id,chave_comparada,justificativa) values(f,o,u,n,comparada,chave_anterior,justificativa);end if;
+ if comparada is not null then insert into offline_internal.notas_revisoes_distintas(fazenda_id,operacao_id,usuario_id,nota_id,nota_comparada_id,chave_comparada,numero_comparado,justificativa) values(f,o,u,n,comparada,chave_anterior,numero_anterior,justificativa);end if;
  return jsonb_build_object('id',o,'status','confirmado','nota_id',n,'reenvio',false);
 end $$;
 revoke all on function offline_internal.sync_nota(uuid,uuid,jsonb) from public,anon,authenticated;

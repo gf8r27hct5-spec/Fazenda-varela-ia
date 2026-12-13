@@ -35,3 +35,8 @@ Objetivo: homologar o sistema web/PWA em ambiente isolado e somente depois autor
 - Notificações financeiras in-app não são push, WhatsApp ou email. Agendamento externo e parcelas oficiais precisam de validação própria.
 - Proibir publicação com falhas críticas, diferença de centavos, duplicidade, perda de registro, saldo negativo indevido ou acesso entre fazendas. Registrar versão/commit, relatório por domínio, erros e testes repetidos.
 - Antes da carga real: exportar backup, confirmar ambientes e permissões, revisar dados iniciais de animais/lotes, pesagens, saldos/estoque, silos, solo, funcionários e financeiro; separar saldo inicial de nova receita/despesa. Teste com dados reais só após aprovação.
+
+## Evidências de fechamento funcional
+- 49148092441: aprovado integralmente — 14 calculadoras, revisão de chave distinta, interface fiscal/estoque e ação real de recebimento integrada ao banco descartável. A sessão é adaptada para testes; não houve autenticação Supabase real.
+- Recibos sem chave numerados: nova exceção candidata, limitada e auditada, sujeita a QA. Sem número ou com coincidência manual: bloquear para conferência, sem liberação genérica.
+- Entrega parcial e recebimento físico offline não fazem parte do fluxo atual. Registrar como limitação; não confundir com entrada integral homologada.
