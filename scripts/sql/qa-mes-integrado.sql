@@ -21,6 +21,17 @@ alter table public.transacoes drop column aquisicao_animal;
 \ir qa-auditoria-financeira.sql
 \ir fechamentos-recria.sql
 \ir fechamentos-recria-lock.sql
+-- Fixture of existing base fields required by the original reproduction migrations.
+alter table public.animais alter column id set default gen_random_uuid(),add column nome text,add column categoria text,add column sexo text,add column raca text,add column data_nascimento date,add column situacao_leite text,add column proxima_previsao_parto date,add column data_ultimo_parto date,add column bezerro_id uuid,add column mae_id uuid,add column observacoes text;
+alter table public.pesagens alter column id set default gen_random_uuid();
+alter table public.lotes add column sistema text not null default 'corte';
+create function private.usuario_tem_acesso_fazenda(p uuid) returns boolean language sql stable set search_path='' as $$select exists(select 1 from public.fazendas where id=p and proprietario_id=auth.uid())$$;
+\ir ../../supabase/migrations/20260927000000_reproducao_leite_crias.sql
+\ir ../../supabase/migrations/20260927003000_historico_partos_imutavel.sql
+\ir parto-prenhez-correcao.sql
+\ir prototipo-parto-unico-nao-aplicar.sql
+create table public.manejos(id uuid primary key default gen_random_uuid(),fazenda_id uuid not null,animal_id uuid references public.animais(id),lote_id uuid references public.lotes(id),tipo text,produto text,dose text,data_manejo date,proxima_data date,responsavel text,observacoes text,dose_unidade text,via_aplicacao text,lote_produto text,motivo text,frequencia text,duracao_dias integer,data_fim date,carencia_dias integer,data_fim_carencia date);
+\i :sanitary_function
 \ir gestao-piquetes.sql
 \ir analises-solo.sql
 \ir planos-adubacao.sql
@@ -45,14 +56,15 @@ alter function private.registrar_consumo_suplemento() security definer;
 alter table public.movimentos_silagem add column destino_custo_venda text not null default 'revisar' check(destino_custo_venda in ('revisar','venda','fora_venda','outra_receita') and (tipo='fornecimento' or destino_custo_venda='revisar'));
 \ir prototipo-sync-silagem-offline-nao-aplicar.sql
 -- Only synthetic fixture grants required by invoker rotation. Not production grants.
-grant select,update on public.animais to authenticated;
+grant select,insert,update on public.animais to authenticated;
+grant select,insert on public.pesagens,public.manejos to authenticated;
 grant select on public.lotes,public.centros_custo to authenticated;
 grant select,insert on public.saidas_corte to authenticated;
 grant insert,update on public.transacoes to authenticated;
 grant update on public.fazendas to authenticated;
 insert into public.fazendas(id,nome,proprietario_id) values('10000000-0000-4000-8000-000000000001','Fazenda fictícia mensal','20000000-0000-4000-8000-000000000001'),('10000000-0000-4000-8000-000000000002','Fazenda externa QA','20000000-0000-4000-8000-000000000002');
 insert into public.centros_custo values('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Corte',true),('30000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','Leite',true),('30000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','Geral',true);
-insert into public.lotes values('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001',true);
+insert into public.lotes(id,fazenda_id,ativo) values('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001',true);
 insert into public.animais(id,fazenda_id,lote_id,sistema,status,data_entrada,peso_atual,data_ultima_pesagem,identificacao,valor_compra,peso_entrada) select gen_random_uuid(),'10000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','corte','ativo',(now() at time zone 'America/Belem')::date-30,300,null,'QA-'||i,3000,300 from generate_series(1,40) i;
 insert into public.estoque(id,fazenda_id,nome,unidade,quantidade_atual,custo_medio) values('50000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Concentrado QA','kg',0,0);
 insert into public.planos_suplementacao values('60000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001',(now() at time zone 'America/Belem')::date-29,30,'{"estoque_id":"50000000-0000-4000-8000-000000000001"}');
@@ -64,7 +76,7 @@ select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001'
 insert into public.movimentos_silagem(id,fazenda_id,silo_id,tipo,data_movimento,quantidade_kg) values(gen_random_uuid(),'10000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001','saldo_inicial',(now() at time zone 'America/Belem')::date-30,30000);
 set local role authenticated;
 do $$
-declare f uuid:='10000000-0000-4000-8000-000000000001';l uuid:='40000000-0000-4000-8000-000000000001';s uuid:='50000000-0000-4000-8000-000000000001';p uuid:='60000000-0000-4000-8000-000000000001';silo uuid:='70000000-0000-4000-8000-000000000001';c uuid:='30000000-0000-4000-8000-000000000001';g uuid:='30000000-0000-4000-8000-000000000003';start_day date:=(now() at time zone 'America/Belem')::date-29;d date;i int;r jsonb;payload jsonb;op uuid;tid uuid;a record;piq uuid;area uuid:='80000000-0000-4000-8000-000000000001';safra uuid:=gen_random_uuid();colheita uuid:=gen_random_uuid();novo_silo uuid:='70000000-0000-4000-8000-000000000002';adubo_tx uuid;colheita_tx uuid;func uuid:=gen_random_uuid();folha uuid;compra_tx uuid;nota_tx uuid;saida_id uuid;leite_tx uuid;leite_centro uuid:='30000000-0000-4000-8000-000000000002';
+declare f uuid:='10000000-0000-4000-8000-000000000001';l uuid:='40000000-0000-4000-8000-000000000001';s uuid:='50000000-0000-4000-8000-000000000001';p uuid:='60000000-0000-4000-8000-000000000001';silo uuid:='70000000-0000-4000-8000-000000000001';c uuid:='30000000-0000-4000-8000-000000000001';g uuid:='30000000-0000-4000-8000-000000000003';start_day date:=(now() at time zone 'America/Belem')::date-29;d date;i int;r jsonb;payload jsonb;op uuid;tid uuid;a record;piq uuid;area uuid:='80000000-0000-4000-8000-000000000001';safra uuid:=gen_random_uuid();colheita uuid:=gen_random_uuid();novo_silo uuid:='70000000-0000-4000-8000-000000000002';adubo_tx uuid;colheita_tx uuid;func uuid:=gen_random_uuid();folha uuid;compra_tx uuid;nota_tx uuid;saida_id uuid;leite_tx uuid;leite_centro uuid:='30000000-0000-4000-8000-000000000002';cow1 uuid:=gen_random_uuid();cow2 uuid:=gen_random_uuid();birth uuid;calf uuid;ids uuid[];manejo_count integer;
 begin
  payload:=jsonb_build_object('modo_fiscal','sem_chave','chave',null,'fornecedor','Fornecedor mensal QA','numero_documento','M-001','data_emissao',start_day,'status','pendente','vencimento',start_day+15,'pagamento',null,'total_centavos',400000,'itens',jsonb_build_array(jsonb_build_object('descricao','Concentrado','categoria','Alimentação','centro_custo_id',c,'destino','venda','valor_centavos',400000,'quantidade',2000,'unidade','kg')));
  op:=gen_random_uuid();r:=public.sincronizar_nota_offline(f,op,payload);
@@ -126,6 +138,12 @@ begin
  raise exception 'Redução de despesa vinculada aceita';
  exception when raise_exception then if sqlerrm<>'Despesa vinculada a adubação ou silagem' then raise;end if;end;
  end if;
+ if i=5 then
+ select array_agg(id order by id) into ids from public.animais where fazenda_id=f and sistema='corte';
+ manejo_count:=public.registrar_manejo_corte(l,ids||ids[1],jsonb_build_object('tipo','medicamento','produto','Produto fictício QA','data_manejo',d,'data_fim',d+2,'carencia_dias',7,'data_fim_carencia',d+7,'proxima_data',d+10,'lote_produto','QA-01','responsavel','Responsável QA'));
+ if manejo_count<>40 then raise exception 'Manejo não conciliado';end if;
+ begin perform public.registrar_manejo_corte(l,ids||gen_random_uuid(),jsonb_build_object('tipo','vacina','produto','QA inválido','data_manejo',d));raise exception 'Animal inválido aceito';exception when raise_exception then if sqlerrm<>'Animal não pertence ao lote ou está inativo' then raise;end if;end;
+ end if;
  if i=15 then
  if public.quitar_transacao_gerencial(f,nota_tx,d) is distinct from nota_tx then raise exception 'Quitação da compra falhou';end if;
  begin perform public.quitar_transacao_gerencial(f,nota_tx,d);raise exception 'Quitação repetida aceita';exception when raise_exception then if sqlerrm<>'Lançamento indisponível ou já quitado' then raise;end if;end;
@@ -169,12 +187,26 @@ begin
  end if;
  raise notice 'MONTH_QA day=% date=% milk=85 feed_kg=60 silage_kg=800 animals=40',i+1,d;
  end loop;
+ -- Dairy history has a distinct herd and no automatic revenue or stock posting.
+ insert into public.animais(id,fazenda_id,identificacao,sistema,categoria,status,data_nascimento,data_entrada,prenhe,situacao_leite,data_cobertura,touro_semen,proxima_previsao_parto)
+ values(cow1,f,'LEITE-QA-01','leite','Vaca','ativo',start_day-1500,start_day-1000,true,'Prenhe',null,'Touro QA',start_day+5),
+ (cow2,f,'LEITE-QA-02','leite','Vaca','ativo',start_day-1500,start_day-1000,true,'Prenhe',start_day+15,'Nova cobertura QA',start_day+300);
+ birth:=public.registrar_parto_leite(cow1,start_day+5,'normal',true,'Parto gemelar fictício','[{"identificacao":"CRIA-QA-01","situacao":"viva","sexo":"femea","peso_nascer":35},{"situacao":"natimorta","sexo":"macho"}]');
+ select cria_id into calf from public.crias_parto_leite where parto_id=birth and situacao_ao_nascer='viva';
+ if calf is null or not exists(select 1 from public.animais where id=cow1 and prenhe=false and situacao_leite='Em lactação' and bezerro_id=calf and proxima_previsao_parto is null) then raise exception 'Estado pós-parto divergente';end if;
+ perform public.registrar_peso_cria_leite(calf,start_day+25,48);
+ begin perform public.registrar_peso_cria_leite(calf,start_day+25,50);raise exception 'Pesagem repetida de cria aceita';exception when raise_exception then if sqlerrm<>'Registre apenas pesos posteriores à última pesagem' then raise;end if;end;
+ begin perform public.registrar_parto_leite(cow1,start_day+5,'normal',true,'Reenvio diferente','[{"identificacao":"OUTRO-QA","situacao":"viva","peso_nascer":35}]');raise exception 'Parto repetido aceito';exception when unique_violation then null;end;
+ begin perform public.registrar_parto_leite(cow1,start_day+6,'normal',true,'Cria inválida','[{"identificacao":"ROLLBACK-QA","situacao":"viva","peso_nascer":35},{"situacao":"viva"}]');raise exception 'Cria inválida aceita';exception when raise_exception then if sqlerrm<>'Informe o brinco da cria viva' then raise;end if;end;
+ birth:=public.registrar_parto_leite(cow2,start_day+4,'normal',false,'Registro histórico','[{"identificacao":"CRIA-QA-02","situacao":"viva","peso_nascer":32}]');
+ if not exists(select 1 from public.animais where id=cow2 and prenhe=true and data_cobertura=start_day+15 and touro_semen='Nova cobertura QA' and proxima_previsao_parto=start_day+300) then raise exception 'Parto retroativo apagou prenhez';end if;
+ begin update public.partos_leite set observacoes='alterado' where id=birth;raise exception 'Histórico de parto editável';exception when insufficient_privilege then null;end;
  r:=public.sincronizar_silagem_offline(f,gen_random_uuid(),silo,l,d,7000000,40,'Excesso QA','venda');if r->>'motivo' is distinct from 'fornecimento_na_data' then raise exception 'duplicidade diária %',r;end if;
  begin perform public.sincronizar_leite_offline('10000000-0000-4000-8000-000000000002',gen_random_uuid(),d,85,2.5);raise exception 'acesso externo';exception when insufficient_privilege then null;end;
 end $$;
 reset role;
 do $$begin
- if (select count(*) from public.animais)<>40 or (select sum(peso_atual) from public.animais)<>13200 or (select count(*) from public.pesagens)<>160 then raise exception 'rebanho divergente';end if;
+ if (select count(*) from public.animais where sistema='corte')<>40 or (select sum(peso_atual) from public.animais where sistema='corte')<>13200 or (select count(*) from public.pesagens)<>161 then raise exception 'rebanho divergente';end if;
  if (select count(*) from public.producao_leite)<>30 or (select sum(litros) from public.producao_leite)<>2550 or (select sum(litros*preco_litro) from public.producao_leite)<>6375 then raise exception 'leite divergente';end if;
  if (select quantidade_atual from public.estoque)<>200 or (select count(*) from public.movimentacoes_estoque)<>31 or (select sum(custo_total) from public.consumos_suplementacao)<>3600 or (select sum(quantidade_kg) from public.consumos_suplementacao)<>1800 then raise exception 'ração divergente';end if;
  if (select sum(case when tipo='saldo_inicial' then quantidade_kg else -quantidade_kg end) from public.movimentos_silagem where silo_id='70000000-0000-4000-8000-000000000001')<>6000 or (select count(*) from public.silagem_cabecas_dia)<>30 then raise exception 'silagem divergente';end if;
@@ -188,7 +220,9 @@ do $$begin
  if (select sum(valor) from public.transacoes where tipo='despesa' and status='pendente')<>400 or (select sum(valor) from public.transacoes where tipo='receita' and status='pendente')<>158400 or (select sum(valor) from public.transacoes where tipo='despesa' and status='pago')<>149200 or (select sum(valor) from public.transacoes where tipo='receita' and status='pago')<>6375 then raise exception 'saldos financeiros divergentes';end if;
  if (select sum(case when tipo='receita' then valor else -valor end) from public.transacoes)<>15175 or (select sum(case when tipo='receita' then valor else -valor end) from public.transacoes where status='pago')<>-142825 then raise exception 'resultado/caixa divergente';end if;
  if (select count(*) from public.auditoria_financeira where operacao='INSERT')<>125 or (select count(*) from public.auditoria_financeira where operacao='UPDATE')<>2 then raise exception 'auditoria divergente';end if;
+ if (select count(*) from public.manejos)<>40 or (select count(*) from public.manejos where data_fim_carencia=data_manejo+7 and proxima_data=data_manejo+10)<>40 then raise exception 'sanidade divergente';end if;
+ if (select count(*) from public.animais where sistema='leite')<>4 or (select count(*) from public.partos_leite)<>2 or (select count(*) from public.crias_parto_leite)<>3 or (select count(*) from public.crias_parto_leite where situacao_ao_nascer='natimorta')<>1 or (select peso_atual from public.animais where identificacao='CRIA-QA-01')<>48 or exists(select 1 from public.animais where identificacao in ('ROLLBACK-QA','OUTRO-QA')) then raise exception 'reprodução divergente';end if;
  if (select count(*) from offline_internal.notas_recibos)<>1 or (select count(*) from offline_internal.consumos_recibos)<>30 or (select count(*) from offline_internal.silagem_recibos)<>30 or (select count(*) from offline_internal.despesas_recibos)<>2 or (select count(*) from private.pesagens_offline_recibos)<>160 then raise exception 'recibos divergentes';end if;
 end $$;
-\echo MONTH_INTEGRATED_DB_QA PASS 30 dates; 40 cattle; 160 weighings; 2550 L; 1800 kg concentrate; 24000 kg silage; 15 rotations; 125 ledger rows; R$164775 revenue, R$149600 expenses, R$15175 accrual and -R$142825 cash; 40 purchases and sales; cohort margin R$29600; agriculture, harvest and salary; no duplicated entries
+\echo MONTH_INTEGRATED_DB_QA PASS 30 dates; 40 cattle; 160 beef weighings + 1 calf weighing; 2550 L; 1800 kg concentrate; 24000 kg silage; 15 rotations; 125 ledger rows; R$164775 revenue, R$149600 expenses, R$15175 accrual and -R$142825 cash; 40 purchases and sales; cohort margin R$29600; agriculture, harvest, salary, 40 health records and 2 births; no duplicated tested entries
 rollback;

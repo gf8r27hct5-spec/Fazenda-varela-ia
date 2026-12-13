@@ -127,5 +127,7 @@ jobs:
           createdb fazenda_mes_integrado_qa
           receipt_functions="$RUNNER_TEMP/fv-month-receipt-functions.sql"
           python3 -c "from pathlib import Path; import sys; s=Path('scripts/sql/prototipo-protecao-estoque-nao-aplicar.sql').read_text(); marker='-- Trigger existente valida usuário'; assert s.count(marker)==1; Path(sys.argv[1]).write_text(s.split(marker)[0])" "$receipt_functions"
-          psql -v ON_ERROR_STOP=1 -v receipt_functions="$receipt_functions" -d fazenda_mes_integrado_qa -f scripts/sql/qa-mes-integrado.sql
+          sanitary_function="$RUNNER_TEMP/fv-month-sanitary.sql"
+          python3 -c "from pathlib import Path; import sys; s=Path('supabase/migrations/20260926190000_corte_pesagens_sanidade_saida.sql').read_text(); a='create function public.registrar_manejo_corte('; assert s.count(a)==1; s=s[s.index(a):]; Path(sys.argv[1]).write_text(s[:s.index('end $$;')+len('end $$;')])" "$sanitary_function"
+          psql -v ON_ERROR_STOP=1 -v receipt_functions="$receipt_functions" -v sanitary_function="$sanitary_function" -d fazenda_mes_integrado_qa -f scripts/sql/qa-mes-integrado.sql
           dropdb fazenda_mes_integrado_qa
