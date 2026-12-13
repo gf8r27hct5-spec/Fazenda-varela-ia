@@ -1,7 +1,7 @@
 -- Disposable PostgreSQL ONLY. Minimal synthetic schema for exact production/recipe/reversal RPCs.
 -- Do not run on Supabase or any nonempty database.
 do $$begin
- if current_database() not in ('fazenda_concurrency_qa','fazenda_offline_note_qa') or to_regclass('public.fazendas') is not null then raise exception 'Banco de QA isolado obrigatório';end if;
+ if current_database() not in ('fazenda_concurrency_qa','fazenda_offline_note_qa','fazenda_mes_integrado_qa') or to_regclass('public.fazendas') is not null then raise exception 'Banco de QA isolado obrigatório';end if;
 end $$;
 do $$begin
  if not exists(select 1 from pg_roles where rolname='anon') then create role anon nologin;end if;
