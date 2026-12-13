@@ -49,7 +49,7 @@ $('save-milk').addEventListener('click',()=>run(async()=>{
  const drafts=data.milkDrafts||[];
  if(drafts.length>=10000){milkStatus('Limite de registros locais de leite atingido. Não apague os dados.');return;}
  if(drafts.some(d=>d.data_producao===day)){milkStatus('Já existe um total diário de leite nesta data no aparelho. Confira o lançamento existente.');return;}
- const updated={...data,milkDrafts:[...drafts,{id:crypto.randomUUID(),animal_id:null,turno:'total_dia',data_producao:day,litros,preco_litro:price,createdAt:new Date().toISOString()}]};
+ const updated={...data,milkDrafts:[...drafts,{id:crypto.randomUUID(),animal_id:null,turno:'total_dia',data_producao:day,litros:liters,preco_litro:price,createdAt:new Date().toISOString()}]};
  const next=await seal(updated,k,previous.salt);await write(next,previous);show(updated,k,next,g);
  $('milk-liters').value='';$('milk-price').value='';milkStatus('Produção de leite guardada no aparelho. Ainda não enviada ao servidor.');
 }));
