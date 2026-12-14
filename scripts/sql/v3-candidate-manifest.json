@@ -1,0 +1,114 @@
+{
+  "format": "fv-v3-candidate-manifest-v1",
+  "status": "QA_ONLY_NOT_AUTHORIZED_FOR_PRODUCTION",
+  "evidence": {
+    "commit": "bcda2bbdc172b5d0e5f15307b87051ca291a0f73",
+    "run": 49287064769
+  },
+  "scripts": [
+    {
+      "path": "scripts/sql/prototipo-central-fiscal-nao-aplicar.sql",
+      "git_blob_sha1": "fd8bddee8c91c808349411201dc63415ac02f1a7"
+    },
+    {
+      "path": "scripts/sql/prototipo-recebimento-fiscal-estoque-nao-aplicar.sql",
+      "git_blob_sha1": "c2812435827a02db32ed6398b0887576318909da"
+    },
+    {
+      "path": "scripts/sql/prototipo-conversoes-embalagem-nao-aplicar.sql",
+      "git_blob_sha1": "51b7d23b563b84e336f793a7e411ec76803888f4"
+    },
+    {
+      "path": "scripts/sql/prototipo-receitas-racao-nao-aplicar.sql",
+      "git_blob_sha1": "1a0f6dc17f1ae66fe1b4c28e2e045eb86bf87f2d"
+    },
+    {
+      "path": "scripts/sql/prototipo-fabricacao-racao-nao-aplicar.sql",
+      "git_blob_sha1": "47b100f89dd35a81063161842d52e273052c7821"
+    },
+    {
+      "path": "scripts/sql/prototipo-custeio-fabricacao-nao-aplicar.sql",
+      "git_blob_sha1": "cfbb9de993b086258a69b0ee912fd5adef3abf6e"
+    },
+    {
+      "path": "scripts/sql/prototipo-distribuicao-racao-nao-aplicar.sql",
+      "git_blob_sha1": "9bcd48a0f5692d0fcbd203f4a441169e58155308"
+    },
+    {
+      "path": "scripts/sql/prototipo-protecao-estoque-nao-aplicar.sql",
+      "git_blob_sha1": "fb4e4942af4ecbcff7160320189677833c76b4c7"
+    },
+    {
+      "path": "scripts/sql/prototipo-estorno-fabricacao-nao-aplicar.sql",
+      "git_blob_sha1": "62d0545b0678dffa187feb475cd25f56cf439c7f"
+    },
+    {
+      "path": "scripts/sql/prototipo-estorno-consumo-nao-aplicar.sql",
+      "git_blob_sha1": "2cfca098f05cefd060617a6389a53407eb71b22a"
+    },
+    {
+      "path": "scripts/sql/prototipo-ajuste-inventario-estoque-nao-aplicar.sql",
+      "git_blob_sha1": "85d21842a3655b8984dafeedc75ca86bcefe2639"
+    },
+    {
+      "path": "scripts/sql/prototipo-privilegios-manutencao-nao-aplicar.sql",
+      "git_blob_sha1": "f11d01e13216a6d037711b8391cef6d66a0105f0"
+    },
+    {
+      "path": "scripts/sql/prototipo-parcelas-nao-aplicar.sql",
+      "git_blob_sha1": "e9535dd39685ef47d34aa52ed9c792750a48704a"
+    },
+    {
+      "path": "scripts/sql/prototipo-estorno-nao-aplicar.sql",
+      "git_blob_sha1": "7bcc82f2fdc1fef9d3c1c0e2278bae7426fad42b"
+    },
+    {
+      "path": "scripts/sql/prototipo-parcelas-acoes-nao-aplicar.sql",
+      "git_blob_sha1": "35461db66c4edd17771d989fd54be8ee4091b8e5"
+    },
+    {
+      "path": "scripts/sql/prototipo-conferencia-saldos-nao-aplicar.sql",
+      "git_blob_sha1": "c059faca86ed57837fb74f25be4a6c89ede23c60"
+    },
+    {
+      "path": "scripts/sql/prototipo-carencia-saida-nao-aplicar.sql",
+      "git_blob_sha1": "1fa2f7b8249489cadcba6db644b114cfc79279f7"
+    },
+    {
+      "path": "scripts/sql/prototipo-parto-unico-nao-aplicar.sql",
+      "git_blob_sha1": "0dcacced8e340d8080e5161cd40c49163c40768f"
+    },
+    {
+      "path": "scripts/sql/prototipo-sync-pesagem-offline-nao-aplicar.sql",
+      "git_blob_sha1": "0e99b08b1d341a69f6ad86baac49894cc7084825"
+    },
+    {
+      "path": "scripts/sql/prototipo-sync-leite-offline-nao-aplicar.sql",
+      "git_blob_sha1": "645e1620da4135fe18f0a99a9b48fdeb4bd4d27b"
+    },
+    {
+      "path": "scripts/sql/prototipo-duplicidade-compra-nao-aplicar.sql",
+      "git_blob_sha1": "f8491ed86ff0eff513952a1122c075ec426abab2"
+    },
+    {
+      "path": "scripts/sql/prototipo-sync-despesa-offline-nao-aplicar.sql",
+      "git_blob_sha1": "97b6880819d2c6e35e2c636c25a2afd5ec4b279c"
+    },
+    {
+      "path": "scripts/sql/prototipo-sync-consumo-offline-nao-aplicar.sql",
+      "git_blob_sha1": "8a7df62a4cbadde2dbee52aaebd168c66677cf53"
+    },
+    {
+      "path": "scripts/sql/prototipo-sync-silagem-offline-nao-aplicar.sql",
+      "git_blob_sha1": "9c18d9f7da90ed3d0679e5931fc322011a60b7ef"
+    },
+    {
+      "path": "scripts/sql/prototipo-sync-nota-offline-nao-aplicar.sql",
+      "git_blob_sha1": "e923641fe69919d4f80d60f8652952b438cb3e76"
+    },
+    {
+      "path": "scripts/sql/prototipo-backup-logico-v2-nao-aplicar.sql",
+      "git_blob_sha1": "d8265c2a896e87051f1ef3399f0025d9e10afece"
+    }
+  ]
+}
