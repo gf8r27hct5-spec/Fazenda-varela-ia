@@ -16,7 +16,7 @@ alter table private.pesagens_offline_recibos enable row level security;
 revoke all on private.pesagens_offline_recibos from public,anon,authenticated;
 -- Definer isolates the ledger from direct clients. All identity and ownership checks are explicit;
 -- search_path is empty; no dynamic SQL or user-supplied owner is trusted.
-create function public.sincronizar_pesagem_offline(p_fazenda uuid,p_operacao uuid,p_animal uuid,p_lote uuid,p_data date,p_peso numeric,p_observacoes text default null)
+create function private.sincronizar_pesagem_offline(p_fazenda uuid,p_operacao uuid,p_animal uuid,p_lote uuid,p_data date,p_peso numeric,p_observacoes text default null)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
  v_uid uuid:=auth.uid();
@@ -65,5 +65,11 @@ begin
  and not exists(select 1 from public.pesagens p where p.fazenda_id=p_fazenda and p.animal_id=p_animal and p.data_pesagem>p_data);
  return jsonb_build_object('status','confirmado','id',p_operacao,'reenvio',false);
 end $$;
+revoke all on function private.sincronizar_pesagem_offline(uuid,uuid,uuid,uuid,date,numeric,text) from public,anon,authenticated;
+grant execute on function private.sincronizar_pesagem_offline(uuid,uuid,uuid,uuid,date,numeric,text) to authenticated;
+
+-- Keep elevated implementation in the non-exposed schema. Public RPC preserves contract.
+create function public.sincronizar_pesagem_offline(p_fazenda uuid,p_operacao uuid,p_animal uuid,p_lote uuid,p_data date,p_peso numeric,p_observacoes text default null)
+returns jsonb language sql security invoker set search_path='' as $$select private.sincronizar_pesagem_offline(p_fazenda,p_operacao,p_animal,p_lote,p_data,p_peso,p_observacoes)$$;
 revoke all on function public.sincronizar_pesagem_offline(uuid,uuid,uuid,uuid,date,numeric,text) from public,anon,authenticated;
 grant execute on function public.sincronizar_pesagem_offline(uuid,uuid,uuid,uuid,date,numeric,text) to authenticated;
