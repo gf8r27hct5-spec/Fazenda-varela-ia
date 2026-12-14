@@ -198,7 +198,63 @@ end $$;
 reset role;
 do $$begin
  if exists(select 1 from before_inventory p left join public.estoque e on e.id=p.id where p.id='f1000000-0000-4000-8000-000000000009' and p.row is distinct from (to_jsonb(e)-'versao_integridade')) then raise exception 'Estoque externo alterado';end if;
-end $$;
+end $;
+-- Extend the same migrated catalog with remaining offline writers.
+\ir prototipo-duplicidade-compra-nao-aplicar.sql
+\ir prototipo-sync-despesa-offline-nao-aplicar.sql
+\ir prototipo-sync-consumo-offline-nao-aplicar.sql
+\ir prototipo-sync-silagem-offline-nao-aplicar.sql
+\ir prototipo-sync-nota-offline-nao-aplicar.sql
+insert into public.centros_custo(id,fazenda_id,nome) values('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Corte');
+insert into public.silos(id,fazenda_id,nome,tipo) values('70000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Silo QA','trincheira');
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
+insert into public.movimentos_silagem(id,fazenda_id,silo_id,tipo,data_movimento,quantidade_kg) values('70000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001','saldo_inicial',(now() at time zone 'America/Belem')::date-1,1000);
+set local role authenticated;
+do $offline_more$
+declare f uuid:='10000000-0000-4000-8000-000000000001'; d date:=(now() at time zone 'America/Belem')::date; r jsonb; p jsonb; op uuid;
+ l uuid:='f1000000-0000-4000-8000-000000000003';plan uuid:='f1000000-0000-4000-8000-000000000004'; feed uuid:='f1000000-0000-4000-8000-000000000002'; silo uuid:='70000000-0000-4000-8000-000000000001';
+begin
+ op:=gen_random_uuid();
+ r:=public.sincronizar_consumo_offline(f,op,plan,l,feed,d,5000,10,'QA','venda');
+ if r->>'status' is distinct from 'confirmado' then raise exception 'Consumo offline: %',r;end if;
+ r:=public.sincronizar_consumo_offline(f,op,plan,l,feed,d,5000,10,'QA','venda');
+ if r->>'reenvio' is distinct from 'true' then raise exception 'Replay consumo: %',r;end if;
+ if not exists(select 1 from public.estoque where id=feed and quantidade_atual=25) or not exists(select 1 from public.consumos_suplementacao_validos where id=op and custo_total=10) then raise exception 'Baixa offline divergente';end if;
+ op:=gen_random_uuid();
+ r:=public.sincronizar_silagem_offline(f,op,silo,l,d,80000,10,'QA','venda');
+ if r->>'status' is distinct from 'confirmado' then raise exception 'Silagem offline: %',r;end if;
+ r:=public.sincronizar_silagem_offline(f,op,silo,l,d,80000,10,'QA','venda');
+ if r->>'reenvio' is distinct from 'true' then raise exception 'Replay silagem: %',r;end if;
+ if (select count(*) from public.movimentos_silagem where silo_id=silo)<>2 or not exists(select 1 from public.silagem_cabecas_dia where lote_id=l and data_trato=d and cabecas=10) then raise exception 'Silagem ou cabeças divergentes';end if;
+ p:=jsonb_build_object('tipo','despesa','descricao','Energia QA','categoria','Outros','valor_centavos',12500,'data_competencia',d,'status','pendente','data_vencimento',d+7,'centro_custo_id','30000000-0000-4000-8000-000000000001','destino_custo_venda','fora_venda');
+ op:=gen_random_uuid();
+ r:=public.sincronizar_despesa_offline(f,op,p);
+ if r->>'status' is distinct from 'confirmado' then raise exception 'Despesa offline: %',r;end if;
+ r:=public.sincronizar_despesa_offline(f,op,p);
+ if r->>'reenvio' is distinct from 'true' then raise exception 'Replay despesa: %',r;end if;
+ r:=public.sincronizar_despesa_offline(f,gen_random_uuid(),p);
+ if r->>'motivo' is distinct from 'despesa_semelhante' then raise exception 'Duplicidade despesa: %',r;end if;
+ if not exists(select 1 from public.transacoes where id=op and valor=125 and status='pendente') then raise exception 'Despesa divergente';end if;
+ p:=jsonb_build_object('modo_fiscal','sem_chave','chave',null,'fornecedor','Fornecedor QA','numero_documento','123','data_emissao',d,'status','pendente','vencimento',d+7,'pagamento',null,'total_centavos',25000,'itens',jsonb_build_array(jsonb_build_object('descricao','Milho','categoria','Outros','centro_custo_id','30000000-0000-4000-8000-000000000001','destino','venda','valor_centavos',25000,'quantidade',100,'unidade','kg')));
+ op:=gen_random_uuid();
+ r:=public.sincronizar_nota_offline(f,op,p);
+ if r->>'status' is distinct from 'confirmado' then raise exception 'Nota offline: %',r;end if;
+ r:=public.sincronizar_nota_offline(f,op,p);
+ if r->>'reenvio' is distinct from 'true' then raise exception 'Replay nota: %',r;end if;
+ r:=public.sincronizar_nota_offline(f,gen_random_uuid(),p);
+ if r->>'motivo' is distinct from 'documento_semelhante' then raise exception 'Duplicidade nota: %',r;end if;
+ if (select count(*) from public.notas_fiscais)<>1 or (select count(*) from public.transacoes)<>2 or (select sum(valor) from public.transacoes)<>375 then raise exception 'Total fiscal/financeiro offline divergente';end if;
+ begin perform 1 from offline_internal.notas_recibos;raise exception 'Recibo nota exposto';exception when insufficient_privilege then null;end;
+ begin perform 1 from offline_internal.despesas_recibos;raise exception 'Recibo despesa exposto';exception when insufficient_privilege then null;end;
+ begin perform 1 from offline_internal.consumos_recibos;raise exception 'Recibo consumo exposto';exception when insufficient_privilege then null;end;
+ begin perform 1 from offline_internal.silagem_recibos;raise exception 'Recibo silagem exposto';exception when insufficient_privilege then null;end;
+end $offline_more$;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
+do $begin
+ if exists(select 1 from public.transacoes) or exists(select 1 from public.notas_fiscais) or exists(select 1 from public.movimentos_silagem) or exists(select 1 from public.consumos_suplementacao) then raise exception 'Isolamento offline complementar falhou';end if;
+end $;
+reset role;
+\echo V3_BASELINE_OFFLINE_MORE_QA PASS expense, feed, silage and fiscal retries and isolation
 rollback;
 \echo V3_BASELINE_STOCK_QA PASS coordinated manufacturing, costs, feed reversal, inventory adjustment and isolation
 
