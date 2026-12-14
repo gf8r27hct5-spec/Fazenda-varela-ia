@@ -37,10 +37,16 @@ declare f uuid:='10000000-0000-4000-8000-000000000001';other uuid:='10000000-000
  rev uuid:='60000000-0000-4000-8000-000000000003';d date:=(now() at time zone 'America/Belem')::date;n uuid;item uuid;b jsonb;
 begin
  if (select count(*) from public.transacoes)<>2 or exists(select 1 from public.transacoes where fazenda_id=other) then raise exception 'RLS financeira divergente';end if;
- if public.registrar_parcela_gerencial(f,t,p,15000,40000,d)<>p then raise exception 'Parcela não confirmada';end if;
- if public.registrar_parcela_gerencial(f,t,p,15000,40000,d)<>p then raise exception 'Reenvio divergente';end if;
- if public.registrar_parcela_gerencial(f,t,p2,25000,25000,d)<>p2 or (select status from public.transacoes where id=t)<>'pago' then raise exception 'Quitação divergente';end if;
- if public.estornar_parcela_gerencial(f,p2,rev,d,'Estorno de QA')<>rev or (select status from public.transacoes where id=t)<>'pendente' then raise exception 'Estorno divergente';end if;
+ if public.registrar_parcela_gerencial(f,t,p,15000,40000,d) is distinct from p then raise exception 'Parcela não confirmada';end if;
+ if public.registrar_parcela_gerencial(f,t,p,15000,40000,d) is distinct from p then raise exception 'Reenvio divergente';end if;
+ -- A volatile mutation and a read in one expression can observe different
+ -- command snapshots. First validate acknowledgment, then persisted state.
+ if public.registrar_parcela_gerencial(f,t,p2,25000,25000,d) is distinct from p2 then raise exception 'Identificador de quitação divergente';end if;
+ if not exists(select 1 from public.transacoes where id=t and status='pago' and data_pagamento=d and valor=400) then raise exception 'Estado de quitação divergente: %',(select jsonb_build_object('status',status,'data',data_pagamento,'valor',valor) from public.transacoes where id=t);end if;
+ if (select count(*) from public.pagamentos_transacao where transacao_id=t)<>2 or (select sum(valor) from public.pagamentos_transacao where transacao_id=t)<>400 then raise exception 'Parcelas de quitação divergentes';end if;
+ if public.estornar_parcela_gerencial(f,p2,rev,d,'Estorno de QA') is distinct from rev then raise exception 'Identificador de estorno divergente';end if;
+ if not exists(select 1 from public.transacoes where id=t and status='pendente' and data_pagamento is null and valor=400) then raise exception 'Estado após estorno divergente';end if;
+ if (select sum(pag.valor) from public.pagamentos_transacao pag where pag.transacao_id=t and not exists(select 1 from public.estornos_pagamento e where e.pagamento_id=pag.id))<>150 then raise exception 'Saldo após estorno divergente';end if;
  n:=public.registrar_nota_fiscal(f,null,repeat('b',64),repeat('c',64),'Fornecedor QA','NF-QA',d,null,null,'pendente',20000,
  '[{"descricao":"Milho QA","categoria":"Outros","quantidade":100,"unidade":"kg","valor_centavos":20000,"centro_custo_id":"30000000-0000-4000-8000-000000000001","destino":"venda"}]','offline');
  select transacao_id into item from public.itens_nota_fiscal where nota_id=n;
