@@ -59,6 +59,36 @@ jobs:
           QA_BROWSER_PACKAGE_JSON: ${{ runner.temp }}/qa-browser/package.json
         run: node scripts/offline-herd-browser-test.mjs
 
+  offline-compatibility:
+    name: Offline em navegador ${{ matrix.engine }} (${{ matrix.profile }})
+    if: github.ref_name == 'v3-offline-first'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: webkit
+            profile: mobile
+          - engine: chromium
+            profile: desktop
+    env:
+      QA_OFFLINE_BROWSER: ${{ matrix.engine }}
+      QA_OFFLINE_PROFILE: ${{ matrix.profile }}
+      QA_BROWSER_PACKAGE_JSON: ${{ runner.temp }}/qa-browser/package.json
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Instalar navegador descartável
+        run: |
+          mkdir -p "$RUNNER_TEMP/qa-browser"
+          printf '{"private":true}' > "$RUNNER_TEMP/qa-browser/package.json"
+          npm install --prefix "$RUNNER_TEMP/qa-browser" --no-save --package-lock=false playwright@1.56.1
+          "$RUNNER_TEMP/qa-browser/node_modules/.bin/playwright" install --with-deps "$QA_OFFLINE_BROWSER"
+      - name: Executar regressão offline completa com servidor sintético
+        run: node scripts/offline-herd-browser-test.mjs
+
   concurrency-stock:
     name: Concorrência de estoque em PostgreSQL descartável
     runs-on: ubuntu-24.04
