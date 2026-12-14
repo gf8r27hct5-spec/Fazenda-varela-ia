@@ -187,3 +187,9 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f scripts/sql/qa-baseline-v3-privilegios.sql
       - name: Ensaiar migrações fiscais e financeiras com registros anteriores
         run: psql -v ON_ERROR_STOP=1 -f scripts/sql/qa-baseline-v3-fiscal-financeiro.sql
+      - name: Restaurar fisicamente o catálogo migrado e validar reenvios offline
+        env:
+          QA_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          psql -v ON_ERROR_STOP=1 -v qa_keep_unified_database=1 -f scripts/sql/qa-baseline-v3-fiscal-financeiro.sql
+          python3 scripts/qa-baseline-v3-backup-restore.py
