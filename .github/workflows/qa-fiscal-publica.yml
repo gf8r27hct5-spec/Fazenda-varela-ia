@@ -75,7 +75,6 @@ jobs:
     env:
       QA_OFFLINE_BROWSER: ${{ matrix.engine }}
       QA_OFFLINE_PROFILE: ${{ matrix.profile }}
-      QA_BROWSER_PACKAGE_JSON: ${{ runner.temp }}/qa-browser/package.json
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -87,6 +86,8 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/qa-browser" --no-save --package-lock=false playwright@1.56.1
           "$RUNNER_TEMP/qa-browser/node_modules/.bin/playwright" install --with-deps "$QA_OFFLINE_BROWSER"
       - name: Executar regressão offline completa com servidor sintético
+        env:
+          QA_BROWSER_PACKAGE_JSON: ${{ runner.temp }}/qa-browser/package.json
         run: node scripts/offline-herd-browser-test.mjs
 
   concurrency-stock:
