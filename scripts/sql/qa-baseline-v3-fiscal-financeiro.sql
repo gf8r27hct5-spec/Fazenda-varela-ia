@@ -396,3 +396,58 @@ do $$begin
 end $$;
 rollback;
 \echo V3_BASELINE_OFFLINE_QA PASS weighing and milk, retry, conflicts, private receipts, legacy records and isolation
+
+-- Fifth rehearsal: current restrictive viewer policy and legacy cattle-exit rule.
+begin;
+do $$begin
+ if current_database()<>'fazenda_baseline_v3_qa' or (select count(*) from public.fazendas)<>0 then raise exception 'Banco vazio de QA obrigatório';end if;
+end $$;
+insert into auth.users(id) values
+ ('20000000-0000-4000-8000-000000000001'),('20000000-0000-4000-8000-000000000002'),
+ ('20000000-0000-4000-8000-000000000003'),('20000000-0000-4000-8000-000000000004');
+insert into public.fazendas(id,nome,proprietario_id) values
+ ('10000000-0000-4000-8000-000000000001','Fazenda QA A','20000000-0000-4000-8000-000000000001'),
+ ('10000000-0000-4000-8000-000000000002','Fazenda QA B','20000000-0000-4000-8000-000000000002');
+insert into public.fazenda_membros(fazenda_id,usuario_id,funcao) values
+ ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000003','visualizador'),
+ ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000004','funcionario');
+insert into public.lotes(id,fazenda_id,nome) values
+ ('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','QA Lote A');
+insert into public.animais(id,fazenda_id,lote_id,identificacao,sistema,sexo,categoria,status) values
+ ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001',null,'QA ATIVO','corte','femea','Vaca','ativo'),
+ ('40000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001',null,'QA VENDIDO','corte','femea','Vaca','vendido'),
+ ('40000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001',null,'QA LEITE','leite','femea','Vaca','ativo'),
+ ('40000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000002',null,'QA EXTERNO','corte','femea','Vaca','ativo'),
+ ('40000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000001',null,'QA FUNCIONARIO','corte','femea','Vaca','ativo');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000003',true);
+do $viewer$
+declare f uuid:='10000000-0000-4000-8000-000000000001'; a uuid:='40000000-0000-4000-8000-000000000001';
+begin
+ if (select count(*) from public.animais)<>4 or not private.usuario_tem_acesso_fazenda(f) or private.usuario_pode_editar_fazenda(f) then raise exception 'Escopo do visualizador divergente';end if;
+ begin insert into public.saidas_corte(fazenda_id,animal_id,data_saida,tipo) values(f,a,current_date,'venda');raise exception 'Visualizador registrou saída';exception when insufficient_privilege then null;end;
+ update public.animais set peso_atual=999 where id=a;
+ if found then raise exception 'Visualizador alterou animal';end if;
+ delete from public.animais where id=a;
+ if found then raise exception 'Visualizador excluiu animal';end if;
+end $viewer$;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
+do $owner$
+declare f uuid:='10000000-0000-4000-8000-000000000001'; a uuid:='40000000-0000-4000-8000-000000000001'; invalid uuid;
+begin
+ foreach invalid in array array['40000000-0000-4000-8000-000000000002'::uuid,'40000000-0000-4000-8000-000000000003'::uuid,'40000000-0000-4000-8000-000000000004'::uuid] loop
+  begin insert into public.saidas_corte(fazenda_id,animal_id,data_saida,tipo) values(f,invalid,current_date,'venda');raise exception 'Saída inválida permitida';exception when insufficient_privilege then null;end;
+ end loop;
+ begin insert into public.saidas_corte(fazenda_id,animal_id,lote_id,data_saida,tipo) values(f,a,'30000000-0000-4000-8000-000000000001',current_date,'venda');raise exception 'Lote incompatível permitido';exception when insufficient_privilege then null;end;
+ insert into public.saidas_corte(fazenda_id,animal_id,data_saida,tipo) values(f,a,current_date,'venda');
+end $owner$;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000004',true);
+do $worker$
+begin
+ if not private.usuario_pode_editar_fazenda('10000000-0000-4000-8000-000000000001') then raise exception 'Funcionário sem edição';end if;
+ insert into public.saidas_corte(fazenda_id,animal_id,data_saida,tipo) values('10000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000005',current_date,'venda');
+end $worker$;
+reset role;
+do $$begin if (select count(*) from public.saidas_corte)<>2 then raise exception 'Quantidade de saídas permitidas divergente';end if;end $$;
+rollback;
+\echo V3_BASELINE_LEGACY_ROLE_QA PASS viewer read-only, owner and employee writes, inactive/dairy/foreign/wrong-lot exits denied
