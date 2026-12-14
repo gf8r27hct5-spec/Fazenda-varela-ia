@@ -34,17 +34,11 @@ page.on('requestfailed',request=>{const parsed=new URL(request.url());if(parsed.
 async function setOffline(offline){
   assert.equal(networkDown,offline,'Server outage must match the test transition');
   if(engine!=='webkit'){await context.setOffline(offline);return;}
-  await page.evaluate(value=>{
-    const changed=navigator.onLine===value;
-    sessionStorage.setItem('fv-qa-offline',value?'1':'0');
-    if(changed)window.dispatchEvent(new Event(value?'offline':'online'));
-  },offline);
-  assert.equal(await page.evaluate(()=>navigator.onLine),!offline);
-  // WebKit may still be draining a failed transport after the client hint
-  // changes. Verify recovery against the synthetic HTTP server before
-  // exercising the next user action; no authenticated or business data read.
+  // Recover the actual transport before notifying application listeners.
+  // Otherwise the online event can start a write while WebKit is still
+  // draining a failed connection, even if a later probe succeeds.
   if(!offline){
-    const until=Date.now()+8000;
+    const until=Date.now()+12000;
     let recovered=false;
     while(Date.now()<until&&!recovered){
       recovered=await page.evaluate(async()=>{
@@ -57,6 +51,12 @@ async function setOffline(offline){
     }
     assert(recovered,'WebKit did not reconnect to the actual QA HTTP server');
   }
+  await page.evaluate(value=>{
+    const changed=navigator.onLine===value;
+    sessionStorage.setItem('fv-qa-offline',value?'1':'0');
+    if(changed)window.dispatchEvent(new Event(value?'offline':'online'));
+  },offline);
+  assert.equal(await page.evaluate(()=>navigator.onLine),!offline);
 }
 page.on('pageerror',e=>console.log('OFFLINE_QA_PAGE_ERROR',e.message));await page.goto(url+'/offline-fazenda.html');await page.waitForFunction(()=>document.getElementById('status').textContent.includes('Modo offline preparado'));const pw='qa-only-four-words';await page.locator('#password').fill(pw);await page.locator('#download').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('Cópia protegida salva'));assert.match(await page.locator('#animals').innerText(),/BRINCO-QA-123.*411/s);assert.equal(calls,1);
 const stored=await page.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open('fv-offline-v1',1);r.onsuccess=()=>{const db=r.result,t=db.transaction('vault'),g=t.objectStore('vault').get('herd');g.onsuccess=()=>{const v=g.result;resolve({keys:Object.keys(v).sort(),bytes:new TextDecoder().decode(v.ciphertext)});db.close();};g.onerror=reject;};r.onerror=reject;}));assert.deepEqual(stored.keys,['ciphertext','iv','revision','salt','version']);assert(!stored.bytes.includes('BRINCO-QA-123'));
