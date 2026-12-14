@@ -313,6 +313,25 @@ do $$begin
  begin perform public.exportar_dados_fazenda_v2('10000000-0000-4000-8000-000000000001');raise exception 'Exportação anônima permitida';exception when insufficient_privilege then null;end;
 end $$;
 reset role;
+-- Release security gate on all migrated objects, not just the six RPCs.
+do $security$
+declare bad text;
+begin
+ select string_agg(p.oid::regprocedure::text,', ') into bad from pg_proc p
+ join pg_namespace n on n.oid=p.pronamespace
+ where n.nspname='public' and p.prosecdef and
+ (has_function_privilege('anon',p.oid,'EXECUTE') or has_function_privilege('authenticated',p.oid,'EXECUTE'));
+ if bad is not null then raise exception 'Public privileged functions executable by application roles: %',bad;end if;
+ select string_agg(c.relname,', ') into bad from pg_class c join pg_namespace n on n.oid=c.relnamespace
+ where n.nspname='public' and c.relkind in ('r','p') and not c.relrowsecurity;
+ if bad is not null then raise exception 'Public tables without RLS: %',bad;end if;
+ select string_agg(c.relname,', ') into bad from pg_class c join pg_namespace n on n.oid=c.relnamespace
+ where n.nspname='public' and c.relkind in ('r','p') and (has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,MAINTAIN') or has_table_privilege('authenticated',c.oid,'MAINTAIN'));
+ if bad is not null then raise exception 'Unexpected anonymous or administrative privileges: %',bad;end if;
+ if has_function_privilege('anon','public.sincronizar_pesagem_offline(uuid,uuid,uuid,uuid,date,numeric,text)','EXECUTE')
+ or has_function_privilege('anon','public.sincronizar_leite_offline(uuid,uuid,date,numeric,numeric)','EXECUTE') then raise exception 'Anonymous offline execution';end if;
+end $security$;
+\echo V3_BASELINE_SECURITY_QA PASS migrated public RLS and privileges, no callable public SECURITY DEFINER, offline wrappers protected
 \echo V3_BASELINE_UNIFIED_QA PASS all candidate groups coexist, cross-module writes and 49-table export
 rollback;
 \echo V3_BASELINE_STOCK_QA PASS coordinated manufacturing, costs, feed reversal, inventory adjustment and isolation
