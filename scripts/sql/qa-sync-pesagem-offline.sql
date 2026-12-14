@@ -11,7 +11,8 @@ create table public.pesagens(id uuid primary key,fazenda_id uuid not null refere
 \ir prototipo-sync-pesagem-offline-nao-aplicar.sql
 insert into public.fazendas values('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001'),('10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002');
 insert into public.animais values('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','corte','ativo',current_date-100,390,null),('30000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002',null,'corte','ativo',current_date-100,400,null);
-grant usage on schema auth to authenticated;
+-- Match the captured production schema: USAGE is not table access.
+grant usage on schema auth,private to authenticated;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
 do $$
