@@ -178,6 +178,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Verificar identidade e ordem das migrações candidatas
+        run: python3 scripts/qa-v3-candidate-manifest.py
       - name: Reproduzir catálogo atual em banco descartável
         run: |
           psql -v ON_ERROR_STOP=1 -f scripts/sql/qa-baseline-v3-bootstrap.sql
