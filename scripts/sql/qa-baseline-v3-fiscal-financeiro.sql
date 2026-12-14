@@ -198,7 +198,7 @@ end $$;
 reset role;
 do $$begin
  if exists(select 1 from before_inventory p left join public.estoque e on e.id=p.id where p.id='f1000000-0000-4000-8000-000000000009' and p.row is distinct from (to_jsonb(e)-'versao_integridade')) then raise exception 'Estoque externo alterado';end if;
-end $;
+end $$;
 -- Extend the same migrated catalog with remaining offline writers.
 \ir prototipo-duplicidade-compra-nao-aplicar.sql
 \ir prototipo-sync-despesa-offline-nao-aplicar.sql
@@ -250,9 +250,9 @@ begin
  begin perform 1 from offline_internal.silagem_recibos;raise exception 'Recibo silagem exposto';exception when insufficient_privilege then null;end;
 end $offline_more$;
 select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
-do $begin
+do $$begin
  if exists(select 1 from public.transacoes) or exists(select 1 from public.notas_fiscais) or exists(select 1 from public.movimentos_silagem) or exists(select 1 from public.consumos_suplementacao) then raise exception 'Isolamento offline complementar falhou';end if;
-end $;
+end $$;
 reset role;
 \echo V3_BASELINE_OFFLINE_MORE_QA PASS expense, feed, silage and fiscal retries and isolation
 rollback;
