@@ -9,7 +9,8 @@ create table public.producao_leite(id uuid primary key,fazenda_id uuid not null 
 \ir prototipo-sync-leite-offline-nao-aplicar.sql
 insert into public.fazendas values('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001'),('10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002');
 insert into public.producao_leite values(gen_random_uuid(),'10000000-0000-4000-8000-000000000001',gen_random_uuid(),(now() at time zone 'America/Belem')::date-2,'manha',15,null);
-grant usage on schema auth to authenticated;
+-- Match the captured production schema: USAGE is not table access.
+grant usage on schema auth,private to authenticated;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
 do $$
