@@ -79,6 +79,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Preparar dependências e leitor QR offline a partir do lockfile
+        run: |
+          npm ci
+          node scripts/prepare-offline-qr.mjs
+          test -s public/offline-jsqr.js
+          test -s public/offline-jsqr.LICENSE.txt
       - name: Instalar navegador descartável
         run: |
           mkdir -p "$RUNNER_TEMP/qa-browser"
