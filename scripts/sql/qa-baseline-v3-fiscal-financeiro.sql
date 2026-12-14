@@ -163,6 +163,16 @@ create temp table before_plans as select id,to_jsonb(p) as row from public.plano
 \ir prototipo-estorno-fabricacao-nao-aplicar.sql
 \ir prototipo-estorno-consumo-nao-aplicar.sql
 \ir prototipo-ajuste-inventario-estoque-nao-aplicar.sql
+\ir prototipo-privilegios-manutencao-nao-aplicar.sql
+\ir prototipo-parcelas-nao-aplicar.sql
+\ir prototipo-estorno-nao-aplicar.sql
+\ir prototipo-parcelas-acoes-nao-aplicar.sql
+\ir prototipo-conferencia-saldos-nao-aplicar.sql
+\ir prototipo-carencia-saida-nao-aplicar.sql
+\ir prototipo-parto-unico-nao-aplicar.sql
+\ir prototipo-sync-pesagem-offline-nao-aplicar.sql
+\ir prototipo-sync-leite-offline-nao-aplicar.sql
+
 do $$begin
  if exists(select 1 from before_inventory p left join public.estoque e on e.id=p.id where p.row is distinct from (to_jsonb(e)-'versao_integridade')) then raise exception 'Estoque legado alterado na migração';end if;
  if exists(select 1 from before_plans p left join public.planos_suplementacao x on x.id=p.id where p.row is distinct from to_jsonb(x)) then raise exception 'Plano legado alterado';end if;
@@ -255,6 +265,55 @@ do $$begin
 end $$;
 reset role;
 \echo V3_BASELINE_OFFLINE_MORE_QA PASS expense, feed, silage and fiscal retries and isolation
+
+-- One transaction, all candidates present; exercise cross-module writes and export.
+\ir prototipo-backup-logico-v2-nao-aplicar.sql
+insert into public.animais(id,fazenda_id,identificacao,sistema,sexo,categoria,data_entrada,peso_atual) values
+ ('80000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','QA-UNIFICADO','corte','femea','Vaca',current_date-30,350),
+ ('80000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','QA-LEITE-UNIFICADO','leite','femea','Vaca',current_date-30,450);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
+do $unified$
+declare f uuid:='10000000-0000-4000-8000-000000000001'; a uuid:='80000000-0000-4000-8000-000000000001'; cow uuid:='80000000-0000-4000-8000-000000000002'; d date:=(now() at time zone 'America/Belem')::date;
+ t uuid; n uuid; item uuid; pay uuid:=gen_random_uuid(); rev uuid:=gen_random_uuid(); weigh uuid:=gen_random_uuid(); milk uuid:=gen_random_uuid(); r jsonb; b jsonb; tbl text; actual jsonb;
+begin
+ select id into strict t from public.transacoes where descricao='Energia QA' and fazenda_id=f;
+ if public.registrar_parcela_gerencial(f,t,pay,12500,12500,d) is distinct from pay then raise exception 'Quitação integrada não confirmada';end if;
+ if not exists(select 1 from public.transacoes where id=t and status='pago' and valor=125) then raise exception 'Quitação integrada divergente';end if;
+ if public.estornar_parcela_gerencial(f,pay,rev,d,'Estorno integrado QA') is distinct from rev then raise exception 'Estorno integrado não confirmado';end if;
+ if not exists(select 1 from public.transacoes where id=t and status='pendente' and data_pagamento is null) then raise exception 'Estorno integrado divergente';end if;
+ select id into strict n from public.notas_fiscais where fazenda_id=f;
+ select transacao_id into strict item from public.itens_nota_fiscal where nota_id=n;
+ perform public.receber_compra_estoque(f,item,'f1000000-0000-4000-8000-000000000001',100,d);
+ if not exists(select 1 from public.estoque where id='f1000000-0000-4000-8000-000000000001' and quantidade_atual=169 and custo_medio=round(388::numeric/169,4)) then raise exception 'Recebimento integrado divergente';end if;
+ r:=public.sincronizar_pesagem_offline(f,weigh,a,null,d,360,null);
+ if r->>'status' is distinct from 'confirmado' then raise exception 'Pesagem integrada: %',r;end if;
+ r:=public.sincronizar_leite_offline(f,milk,d,85,2.50);
+ if r->>'status' is distinct from 'confirmado' then raise exception 'Leite integrado: %',r;end if;
+ insert into public.manejos(fazenda_id,animal_id,tipo,data_manejo,carencia_dias,data_fim_carencia) values(f,a,'medicacao',d,7,d+7);
+ begin insert into public.saidas_corte(fazenda_id,animal_id,data_saida,tipo) values(f,a,d,'venda');raise exception 'Carência integrada ignorada';exception when invalid_parameter_value then if sqlerrm not like 'Saída bloqueada:%' then raise;end if;end;
+ insert into public.partos_leite(fazenda_id,mae_id,data_parto,quantidade_crias) values(f,cow,d,1);
+ begin insert into public.partos_leite(fazenda_id,mae_id,data_parto,quantidade_crias) values(f,cow,d,1);raise exception 'Parto integrado duplicado';exception when unique_violation then null;end;
+ b:=public.exportar_dados_fazenda_v2(f);
+ if b->>'formato' is distinct from 'fazenda-varela-dados-v2' or (select count(*) from jsonb_object_keys(b->'dados'))<>49 then raise exception 'Manifesto integrado divergente';end if;
+ for tbl in select jsonb_object_keys(b->'dados') loop
+  execute format('select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text),''[]''::jsonb) from public.%I t where fazenda_id=$1',tbl) into actual using f;
+  if actual is distinct from b->'dados'->tbl or (b->'contagens'->>tbl)::integer is distinct from jsonb_array_length(actual) then raise exception 'Exportação divergente: %',tbl;end if;
+ end loop;
+ if (select count(*) from public.transacoes)<>2 or (select sum(valor) from public.transacoes)<>375 then raise exception 'Recebimento ou estorno duplicou despesas';end if;
+end $unified$;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
+do $$begin
+ if exists(select 1 from public.pesagens) or exists(select 1 from public.producao_leite) or exists(select 1 from public.partos_leite) or exists(select 1 from public.pagamentos_transacao) then raise exception 'Isolamento integrado falhou';end if;
+ begin perform public.exportar_dados_fazenda_v2('10000000-0000-4000-8000-000000000001');raise exception 'Exportação externa permitida';exception when insufficient_privilege then null;end;
+end $$;
+reset role;
+set local role anon;
+do $$begin
+ begin perform public.exportar_dados_fazenda_v2('10000000-0000-4000-8000-000000000001');raise exception 'Exportação anônima permitida';exception when insufficient_privilege then null;end;
+end $$;
+reset role;
+\echo V3_BASELINE_UNIFIED_QA PASS all candidate groups coexist, cross-module writes and 49-table export
 rollback;
 \echo V3_BASELINE_STOCK_QA PASS coordinated manufacturing, costs, feed reversal, inventory adjustment and isolation
 
