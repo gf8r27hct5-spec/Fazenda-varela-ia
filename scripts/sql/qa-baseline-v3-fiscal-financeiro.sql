@@ -74,3 +74,59 @@ do $$begin
 end $$;
 rollback;
 \echo V3_BASELINE_FISCAL_FINANCE_QA PASS seven candidates on captured catalog, original records and audit preserved, fiscal receipt, payment/reversal and two-owner isolation
+
+
+-- Second isolated rehearsal: health and reproduction on the same captured catalog.
+begin;
+do $$begin
+ if current_database()<>'fazenda_baseline_v3_qa' or (select count(*) from public.fazendas)<>0 then raise exception 'Banco vazio de QA obrigatório';end if;
+end $$;
+insert into auth.users(id) values('20000000-0000-4000-8000-000000000001'),('20000000-0000-4000-8000-000000000002');
+insert into public.fazendas(id,nome,proprietario_id) values
+ ('10000000-0000-4000-8000-000000000001','Fazenda QA A','20000000-0000-4000-8000-000000000001'),
+ ('10000000-0000-4000-8000-000000000002','Fazenda QA B','20000000-0000-4000-8000-000000000002');
+insert into public.animais(id,fazenda_id,identificacao,sistema,sexo,categoria) values
+ ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','QA-CORTE','corte','femea','Vaca'),
+ ('40000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','QA-LEITE','leite','femea','Vaca'),
+ ('40000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000002','QA-EXTERNA','leite','femea','Vaca');
+insert into public.manejos(fazenda_id,animal_id,tipo,data_manejo,carencia_dias,data_fim_carencia) values
+ ('10000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','medicacao',current_date-10,7,current_date-3);
+insert into public.partos_leite(fazenda_id,mae_id,data_parto,tipo_parto,quantidade_crias) values
+ ('10000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000002',current_date-30,'normal',2),
+ ('10000000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000003',current_date-30,'normal',1);
+create temp table pre_health as select id,to_jsonb(m) as row from public.manejos m;
+create temp table pre_birth as select id,to_jsonb(p) as row from public.partos_leite p;
+\ir prototipo-carencia-saida-nao-aplicar.sql
+\ir prototipo-parto-unico-nao-aplicar.sql
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
+do $health$
+declare f uuid:='10000000-0000-4000-8000-000000000001'; a uuid:='40000000-0000-4000-8000-000000000001'; m uuid:='40000000-0000-4000-8000-000000000002'; d date:=current_date;
+begin
+ if (select count(*) from public.partos_leite)<>1 then raise exception 'Isolamento de parto falhou';end if;
+ begin
+  insert into public.partos_leite(fazenda_id,mae_id,data_parto,quantidade_crias) values(f,m,d-30,1);
+  raise exception 'Parto duplicado permitido';
+ exception when unique_violation then
+  if not exists(select 1 from public.partos_leite where mae_id=m and data_parto=d-30 and quantidade_crias=2) then raise exception 'Parto anterior não preservado';end if;
+ end;
+ begin
+  insert into public.saidas_corte(fazenda_id,animal_id,data_saida,tipo) values(f,a,d-3,'venda');
+  raise exception 'Venda durante carência permitida';
+ exception when sqlstate '22023' then
+  if sqlerrm not like 'Saída bloqueada:%' then raise;end if;
+ end;
+ insert into public.saidas_corte(fazenda_id,animal_id,data_saida,tipo) values(f,a,d-2,'venda');
+ if (select count(*) from public.saidas_corte where animal_id=a)<>1 then raise exception 'Saída após carência não registrada';end if;
+end $health$;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
+do $$begin
+ if (select count(*) from public.partos_leite)<>1 or exists(select 1 from public.saidas_corte) or exists(select 1 from public.manejos) then raise exception 'Isolamento sanitário falhou';end if;
+end $$;
+reset role;
+do $$begin
+ if exists(select 1 from pre_health p left join public.manejos m on m.id=p.id where p.row is distinct from to_jsonb(m)) or
+    exists(select 1 from pre_birth p left join public.partos_leite b on b.id=p.id where p.row is distinct from to_jsonb(b)) then raise exception 'Histórico sanitário ou reprodutivo alterado';end if;
+end $$;
+rollback;
+\echo V3_BASELINE_HEALTH_QA PASS birth uniqueness, withdrawal boundaries, two-owner isolation, legacy history preserved
