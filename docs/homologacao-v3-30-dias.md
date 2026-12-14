@@ -142,3 +142,5 @@ Candidato v2 ainda inédito: adicionada a tabela ajustes_inventario_estoque ao S
 
 ### Reconstrução do catálogo publicado
 Captura somente leitura de 36 tabelas, funções de aplicação, constraints, índices, políticas, triggers e grants. Criada base de ensaio SQL sanitizada com bootstrap Auth sintético e proteção de nome de banco. CI nova pendente; não é backup de produção nem homologação das migrações. Ambiente Supabase separado e recuperação de Auth/storage permanecem pendentes.
+### Ensaio de migração no catálogo publicado
+49198430111: testes de compilação e recuperação 49/58 aprovados, gate simulado de autenticação aprovado; reconstrução em PostgreSQL 16 falhou especificamente no privilégio MAINTAIN. Job separado PostgreSQL 17 mantém DDL/ACL original. Primeiro ensaio de sete candidatos usa registros legados fictícios e dois proprietários, preservação antes da migração, nota/recebimento, parcela e estorno, RLS/anon. CI pendente; demais migrações, segurança de privilégios administrativos, Auth/storage real e publicação continuam bloqueados. Nenhuma alteração em produção.

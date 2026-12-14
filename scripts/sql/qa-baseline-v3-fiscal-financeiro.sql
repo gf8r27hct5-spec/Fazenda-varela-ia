@@ -1,0 +1,70 @@
+-- First rehearsal on captured production application DDL, not simplified tables.
+-- Never apply to a live database. All identities and business rows synthetic.
+\set ON_ERROR_STOP on
+begin;
+do $$begin if current_database()<>'fazenda_baseline_v3_qa' or (select count(*) from public.fazendas)<>0 then raise exception 'Banco vazio de QA obrigatório';end if;end $$;
+insert into auth.users(id) values('20000000-0000-4000-8000-000000000001'),('20000000-0000-4000-8000-000000000002');
+insert into public.fazendas(id,nome,proprietario_id) values
+ ('10000000-0000-4000-8000-000000000001','Fazenda QA A','20000000-0000-4000-8000-000000000001'),
+ ('10000000-0000-4000-8000-000000000002','Fazenda QA B','20000000-0000-4000-8000-000000000002');
+insert into public.centros_custo(id,fazenda_id,nome) values
+ ('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Corte'),
+ ('30000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','Corte');
+insert into public.estoque(id,fazenda_id,nome,quantidade_atual,custo_medio) values
+ ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Milho QA',100,2);
+insert into public.transacoes(id,fazenda_id,centro_custo_id,tipo,categoria,descricao,valor,data_competencia,data_pagamento,status,origem,nota_identidade) values
+ ('50000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','despesa','Outros','Compra legada QA',100,current_date-3,current_date-2,'pago','foto',repeat('a',64)),
+ ('50000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','despesa','Outros','Compromisso QA',400,current_date-3,null,'pendente','manual',null),
+ ('50000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000002','despesa','Outros','Externo QA',90,current_date-3,null,'pendente','manual',null);
+create temp table pre_migration as select id,to_jsonb(t) as row from public.transacoes t;
+create temp table pre_audit as select id,to_jsonb(a) as row from public.auditoria_financeira a;
+\ir prototipo-central-fiscal-nao-aplicar.sql
+\ir prototipo-recebimento-fiscal-estoque-nao-aplicar.sql
+\ir prototipo-conversoes-embalagem-nao-aplicar.sql
+\ir prototipo-parcelas-nao-aplicar.sql
+\ir prototipo-estorno-nao-aplicar.sql
+\ir prototipo-parcelas-acoes-nao-aplicar.sql
+\ir prototipo-conferencia-saldos-nao-aplicar.sql
+do $$begin
+ if (select count(*) from public.transacoes)<>3 or exists(select 1 from pre_migration p left join public.transacoes t on t.id=p.id where p.row is distinct from to_jsonb(t)) then raise exception 'Histórico financeiro alterado pela migração';end if;
+ if (select count(*) from public.auditoria_financeira)<>(select count(*) from pre_audit) or exists(select 1 from pre_audit p left join public.auditoria_financeira a on a.id=p.id where p.row is distinct from to_jsonb(a)) then raise exception 'Auditoria anterior alterada';end if;
+end $$;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
+do $test$
+declare f uuid:='10000000-0000-4000-8000-000000000001';other uuid:='10000000-0000-4000-8000-000000000002';
+ t uuid:='50000000-0000-4000-8000-000000000002';p uuid:='60000000-0000-4000-8000-000000000001';p2 uuid:='60000000-0000-4000-8000-000000000002';
+ rev uuid:='60000000-0000-4000-8000-000000000003';d date:=(now() at time zone 'America/Belem')::date;n uuid;item uuid;b jsonb;
+begin
+ if (select count(*) from public.transacoes)<>2 or exists(select 1 from public.transacoes where fazenda_id=other) then raise exception 'RLS financeira divergente';end if;
+ if public.registrar_parcela_gerencial(f,t,p,15000,40000,d)<>p then raise exception 'Parcela não confirmada';end if;
+ if public.registrar_parcela_gerencial(f,t,p,15000,40000,d)<>p then raise exception 'Reenvio divergente';end if;
+ if public.registrar_parcela_gerencial(f,t,p2,25000,25000,d)<>p2 or (select status from public.transacoes where id=t)<>'pago' then raise exception 'Quitação divergente';end if;
+ if public.estornar_parcela_gerencial(f,p2,rev,d,'Estorno de QA')<>rev or (select status from public.transacoes where id=t)<>'pendente' then raise exception 'Estorno divergente';end if;
+ n:=public.registrar_nota_fiscal(f,null,repeat('b',64),repeat('c',64),'Fornecedor QA','NF-QA',d,null,null,'pendente',20000,
+ '[{"descricao":"Milho QA","categoria":"Outros","quantidade":100,"unidade":"kg","valor_centavos":20000,"centro_custo_id":"30000000-0000-4000-8000-000000000001","destino":"venda"}]','offline');
+ select transacao_id into item from public.itens_nota_fiscal where nota_id=n;
+ if item is null then raise exception 'Nota sem item';end if;
+ perform public.receber_compra_estoque(f,item,'40000000-0000-4000-8000-000000000001',100,d);
+ if (select quantidade_atual from public.estoque where id='40000000-0000-4000-8000-000000000001')<>200 then raise exception 'Recebimento divergente';end if;
+ begin perform public.receber_compra_estoque(f,item,'40000000-0000-4000-8000-000000000001',100,d);raise exception 'Recebimento duplicado permitido';exception when unique_violation then null;end;
+ b:=public.conferir_saldos_financeiros(f);
+ if jsonb_array_length(b->'entries')<>3 or jsonb_array_length(b->'payments')<>2 or jsonb_array_length(b->'reversals')<>1 then raise exception 'Conciliação divergente';end if;
+ begin perform public.conferir_saldos_financeiros(other);raise exception 'Acesso externo permitido';exception when insufficient_privilege then null;end;
+end $test$;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
+do $$begin
+ if (select count(*) from public.transacoes)<>1 or exists(select 1 from public.notas_fiscais) or exists(select 1 from public.pagamentos_transacao) or exists(select 1 from public.estornos_pagamento) then raise exception 'Isolamento do segundo proprietário falhou';end if;
+end $$;
+reset role;
+set local role anon;
+do $$begin
+ begin perform public.conferir_saldos_financeiros('10000000-0000-4000-8000-000000000001');raise exception 'Acesso anônimo permitido';exception when insufficient_privilege then null;end;
+end $$;
+reset role;
+do $$begin
+ if exists(select 1 from pre_migration p join public.transacoes t on t.id=p.id where p.id<>'50000000-0000-4000-8000-000000000002' and p.row is distinct from to_jsonb(t)) then raise exception 'Registro legado ou externo alterado';end if;
+ if exists(select 1 from pre_audit p left join public.auditoria_financeira a on a.id=p.id where p.row is distinct from to_jsonb(a)) then raise exception 'Auditoria antiga alterada';end if;
+end $$;
+rollback;
+\echo V3_BASELINE_FISCAL_FINANCE_QA PASS seven candidates on captured catalog, original records and audit preserved, fiscal receipt, payment/reversal and two-owner isolation

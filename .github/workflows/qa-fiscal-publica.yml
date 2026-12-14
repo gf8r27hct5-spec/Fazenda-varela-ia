@@ -150,10 +150,38 @@ jobs:
           psql -v ON_ERROR_STOP=1 -v qa_keep_extended_database=1 -d fazenda_mes_integrado_qa -f scripts/sql/qa-backup-logico-v2.sql
           python3 scripts/qa-mes-backup-restore.py --extended
           dropdb fazenda_mes_integrado_qa
+  
+  baseline-v3:
+    name: Catálogo V3 e ensaio de migração fiscal-financeira (PostgreSQL 17)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: qa_local_only
+          POSTGRES_DB: fazenda_baseline_v3_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: qa_local_only
+      PGDATABASE: fazenda_baseline_v3_qa
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - name: Reproduzir catálogo atual em banco descartável
         run: |
-          createdb fazenda_baseline_v3_qa
-          psql -v ON_ERROR_STOP=1 -d fazenda_baseline_v3_qa -f scripts/sql/qa-baseline-v3-bootstrap.sql
-          psql -v ON_ERROR_STOP=1 -d fazenda_baseline_v3_qa -f scripts/sql/qa-baseline-v3-catalogo.sql
-          psql -v ON_ERROR_STOP=1 -d fazenda_baseline_v3_qa -f scripts/sql/qa-baseline-v3-verificacao.sql
-          dropdb fazenda_baseline_v3_qa
+          psql -v ON_ERROR_STOP=1 -f scripts/sql/qa-baseline-v3-bootstrap.sql
+          psql -v ON_ERROR_STOP=1 -f scripts/sql/qa-baseline-v3-catalogo.sql
+          psql -v ON_ERROR_STOP=1 -f scripts/sql/qa-baseline-v3-verificacao.sql
+      - name: Ensaiar migrações fiscais e financeiras com registros anteriores
+        run: psql -v ON_ERROR_STOP=1 -f scripts/sql/qa-baseline-v3-fiscal-financeiro.sql

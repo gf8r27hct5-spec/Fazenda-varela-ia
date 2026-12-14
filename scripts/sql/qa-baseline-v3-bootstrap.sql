@@ -1,6 +1,15 @@
 -- Local QA roles are shared with the other disposable PostgreSQL tests.
 \set ON_ERROR_STOP on
 do $$begin if current_database()<>'fazenda_baseline_v3_qa' then raise exception 'Banco descartável obrigatório';end if;end $$;
+-- MAINTAIN table privilege exists from PostgreSQL 17. Never strip captured ACLs.
+do $$begin
+ if current_setting('server_version_num')::int<170000 then raise exception 'PostgreSQL 17+ obrigatório para catálogo';end if;
+end $$;
+do $$begin
+ if not exists(select 1 from pg_roles where rolname='anon') then create role anon nologin;end if;
+ if not exists(select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin;end if;
+ if not exists(select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls;end if;
+end $$;
 create schema auth;
 create schema extensions;
 create extension if not exists pgcrypto with schema extensions;
