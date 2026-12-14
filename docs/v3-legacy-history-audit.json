@@ -1,0 +1,425 @@
+{
+  "format": "fv-v3-legacy-history-audit-v1",
+  "date": "2026-12-14",
+  "status": "AUDIT_ONLY_NOT_AUTHORIZATION_TO_REPLAY_OR_REPAIR",
+  "source": "Read-only migration metadata and statement hashes; no statement bodies or business records",
+  "reference_commit": "cb8b361aa8c0e0ed52a35cf57c2967582903a1c4",
+  "remote": [
+    {
+      "version": "20260925151904",
+      "name": "create_fazenda_varela_v1",
+      "count": 1,
+      "git_sha": "6c9ddbfc0d8e1db36e2acc531845823f79d75158",
+      "git_sha_lf": "6c9ddbfc0d8e1db36e2acc531845823f79d75158"
+    },
+    {
+      "version": "20260925151922",
+      "name": "harden_security_and_indexes",
+      "count": 1,
+      "git_sha": "3cb65b8f4294ae4312036fa1d76fbbfe42eba1e4",
+      "git_sha_lf": "3cb65b8f4294ae4312036fa1d76fbbfe42eba1e4"
+    },
+    {
+      "version": "20260925205315",
+      "name": "grant_farm_access_policy_function_to_authenticated",
+      "count": 1,
+      "git_sha": "c0bccf3fc2d5c4918885fdd3a314a4cc09531537",
+      "git_sha_lf": "feb1bf88cb8afccf4e9fa61d4fd8c7d798681e07"
+    },
+    {
+      "version": "20260925205757",
+      "name": "move_farm_access_helper_out_of_exposed_schema",
+      "count": 1,
+      "git_sha": "006b0a17e31c595301db0e2c10a7ffcdb2dbb537",
+      "git_sha_lf": "841bf949f5ba417dc473c88ba2028bf6f799c4a7"
+    },
+    {
+      "version": "20260926121425",
+      "name": "separar_atividades_corte_leite_preservando_dados",
+      "count": 1,
+      "git_sha": "abb640d0f653e24a081d9907c63890e76b6c171e",
+      "git_sha_lf": "607fed0fdee0e7fdb2e93b554591b25dd9ae5979"
+    },
+    {
+      "version": "20260926124422",
+      "name": "fotos_animais_privadas",
+      "count": 1,
+      "git_sha": "aeeb27bd33385ba62c4d06dacbc5bb2b99a81c70",
+      "git_sha_lf": "d991f05249218bdc42612677c84c753e8a182b61"
+    },
+    {
+      "version": "20260926182033",
+      "name": "gerenciamento_seguro_animais_lotes",
+      "count": 1,
+      "git_sha": "999925746e7c2fb23d2f2ef71d0a7eadf5baa605",
+      "git_sha_lf": "999925746e7c2fb23d2f2ef71d0a7eadf5baa605"
+    },
+    {
+      "version": "20260926225810",
+      "name": "corte_pesagens_sanidade_saida",
+      "count": 1,
+      "git_sha": "2294a5961002a26e702651182b4949fd0e848872",
+      "git_sha_lf": "2294a5961002a26e702651182b4949fd0e848872"
+    },
+    {
+      "version": "20260926230157",
+      "name": "saida_rls_escopo",
+      "count": 1,
+      "git_sha": "4c119f0b4adffbbbd70c3ae31523da3e710fb701",
+      "git_sha_lf": "4c119f0b4adffbbbd70c3ae31523da3e710fb701"
+    },
+    {
+      "version": "20260927031045",
+      "name": "reproducao_leite_crias",
+      "count": 1,
+      "git_sha": "b9de3b631c8c2520f54a8f4aace4fa488ce143b1",
+      "git_sha_lf": "b9de3b631c8c2520f54a8f4aace4fa488ce143b1"
+    },
+    {
+      "version": "20260927031332",
+      "name": "historico_partos_imutavel",
+      "count": 1,
+      "git_sha": "958f6b5204c57fb53474ee042b80f6bbf8e35b36",
+      "git_sha_lf": "958f6b5204c57fb53474ee042b80f6bbf8e35b36"
+    },
+    {
+      "version": "20260927041102",
+      "name": "registrar_com_ia_confirmacao",
+      "count": 1,
+      "git_sha": "dae223b0414beb96aaa86e937f55f9739384d9ec",
+      "git_sha_lf": "dae223b0414beb96aaa86e937f55f9739384d9ec"
+    },
+    {
+      "version": "20260927041644",
+      "name": "ia_reproducao_e_manejos",
+      "count": 1,
+      "git_sha": "e780030c6bf0aa9a860f31be772fd726ea6985d0",
+      "git_sha_lf": "e780030c6bf0aa9a860f31be772fd726ea6985d0"
+    },
+    {
+      "version": "20260927051910",
+      "name": "ia_origem_voz_compatibilidade",
+      "count": 1,
+      "git_sha": "39d420d42f7fd28bb9fe05b4392265235a3c7f9d",
+      "git_sha_lf": "519f775669aa632b27f020167a06782f6221b82b"
+    },
+    {
+      "version": "20261010224353",
+      "name": "alertas_configuracoes",
+      "count": 1,
+      "git_sha": "5fa30a9306c4ba1f5c4ffbebb322d34beba8c720",
+      "git_sha_lf": "5fa30a9306c4ba1f5c4ffbebb322d34beba8c720"
+    },
+    {
+      "version": "20261206153643",
+      "name": "funcionarios_gerencial",
+      "count": 1,
+      "git_sha": "86c2c1cb09bb0da8fc0e490668c91a7bc62116a8",
+      "git_sha_lf": "86c2c1cb09bb0da8fc0e490668c91a7bc62116a8"
+    },
+    {
+      "version": "20261206155215",
+      "name": "gestao_piquetes",
+      "count": 1,
+      "git_sha": "9b8447d0f1136dab4bbf0e79e244ec4ed0fb1d79",
+      "git_sha_lf": "9b8447d0f1136dab4bbf0e79e244ec4ed0fb1d79"
+    },
+    {
+      "version": "20261206155901",
+      "name": "qa_venda_pesagem",
+      "count": 1,
+      "git_sha": "8f1e6ef3c20f8fff6dbb9b65fc16341c914fb0ce",
+      "git_sha_lf": "8f1e6ef3c20f8fff6dbb9b65fc16341c914fb0ce"
+    },
+    {
+      "version": "20261206160322",
+      "name": "qa_integridade_financeira",
+      "count": 1,
+      "git_sha": "caa14e9f58189506027209c792192074b1ea503a",
+      "git_sha_lf": "caa14e9f58189506027209c792192074b1ea503a"
+    },
+    {
+      "version": "20261206160703",
+      "name": "qa_compra_animal",
+      "count": 1,
+      "git_sha": "af2866e64d2249b6b4d4de0f983ea61c0d2aad9d",
+      "git_sha_lf": "af2866e64d2249b6b4d4de0f983ea61c0d2aad9d"
+    },
+    {
+      "version": "20261206161205",
+      "name": "qa_nota_identidade",
+      "count": 1,
+      "git_sha": "52761a6bdeea64d920f20b1d3202c8c128d4fcd4",
+      "git_sha_lf": "52761a6bdeea64d920f20b1d3202c8c128d4fcd4"
+    },
+    {
+      "version": "20261206161540",
+      "name": "qa_auditoria_financeira",
+      "count": 1,
+      "git_sha": "89bd79c5d9350a68a0a631d5c56168b0d3eb15df",
+      "git_sha_lf": "89bd79c5d9350a68a0a631d5c56168b0d3eb15df"
+    },
+    {
+      "version": "20261206161833",
+      "name": "qa_quitacao_nota",
+      "count": 1,
+      "git_sha": "e9ac0659edd79435c233afb868a0975e8794009c",
+      "git_sha_lf": "e9ac0659edd79435c233afb868a0975e8794009c"
+    },
+    {
+      "version": "20261206161928",
+      "name": "qa_cancelamento_compromisso",
+      "count": 1,
+      "git_sha": "ce8ca543b8bb065d1e749434f21d809924761aac",
+      "git_sha_lf": "ce8ca543b8bb065d1e749434f21d809924761aac"
+    },
+    {
+      "version": "20261206163508",
+      "name": "qa_exportacao_dados",
+      "count": 1,
+      "git_sha": "0538d329b9b7f85d42db7013ff26ddc8141ec9cc",
+      "git_sha_lf": "0538d329b9b7f85d42db7013ff26ddc8141ec9cc"
+    },
+    {
+      "version": "20261208004013",
+      "name": "homologacao_solo_silagem_adubacao_ia",
+      "count": 1,
+      "git_sha": "8345c243c5c6288ad0473800aaed63f070d9a93c",
+      "git_sha_lf": "8345c243c5c6288ad0473800aaed63f070d9a93c"
+    },
+    {
+      "version": "20261208013847",
+      "name": "correcao_prenhez_apos_parto",
+      "count": 1,
+      "git_sha": "a490e52b28b9e053c7b419e0a7e515e90b9cbc10",
+      "git_sha_lf": "a490e52b28b9e053c7b419e0a7e515e90b9cbc10"
+    },
+    {
+      "version": "20261208014616",
+      "name": "historico_lotes_animais",
+      "count": 1,
+      "git_sha": "65136a60129454cd2b641058e49bb8c6a5e5a424",
+      "git_sha_lf": "65136a60129454cd2b641058e49bb8c6a5e5a424"
+    },
+    {
+      "version": "20261208030753",
+      "name": "integridade_fazenda_recria",
+      "count": 1,
+      "git_sha": "96dbdb33ed52908beff41406d2e933132092902d",
+      "git_sha_lf": "96dbdb33ed52908beff41406d2e933132092902d"
+    },
+    {
+      "version": "20261208030856",
+      "name": "integridade_fazenda_recria_postgrest",
+      "count": 1,
+      "git_sha": "1054e2a40a62a80975a9f91467dd9e2e8f363d60",
+      "git_sha_lf": "1054e2a40a62a80975a9f91467dd9e2e8f363d60"
+    },
+    {
+      "version": "20261208031046",
+      "name": "ia_estoque_conciliacao",
+      "count": 1,
+      "git_sha": "3075623447689f7b2a65ef88612a010ceeb11cf5",
+      "git_sha_lf": "3075623447689f7b2a65ef88612a010ceeb11cf5"
+    },
+    {
+      "version": "20261208031438",
+      "name": "backup_historico_lotes",
+      "count": 1,
+      "git_sha": "66b6168586c85b779bc80108d3fd460866c378dc",
+      "git_sha_lf": "66b6168586c85b779bc80108d3fd460866c378dc"
+    },
+    {
+      "version": "20261208031946",
+      "name": "fechamentos_recria",
+      "count": 1,
+      "git_sha": "b68b7dbe1d13742a63fe0487fa999e51f92e9a5f",
+      "git_sha_lf": "b68b7dbe1d13742a63fe0487fa999e51f92e9a5f"
+    },
+    {
+      "version": "20261208032019",
+      "name": "fechamentos_recria_lock",
+      "count": 1,
+      "git_sha": "7fb8ef6439b324f412c0234f2cc5f0ed6dc9c4cb",
+      "git_sha_lf": "7fb8ef6439b324f412c0234f2cc5f0ed6dc9c4cb"
+    },
+    {
+      "version": "20261208032222",
+      "name": "backup_fechamentos_recria",
+      "count": 1,
+      "git_sha": "590852167d35a7e594e3889f099b74455be6c2d6",
+      "git_sha_lf": "590852167d35a7e594e3889f099b74455be6c2d6"
+    },
+    {
+      "version": "20261208032817",
+      "name": "seguranca_membros_proprietario",
+      "count": 1,
+      "git_sha": "b63ee7e31ad88f0164ba05343c2bd7318c6df48d",
+      "git_sha_lf": "b63ee7e31ad88f0164ba05343c2bd7318c6df48d"
+    },
+    {
+      "version": "20261208033409",
+      "name": "destino_custo_alimentacao",
+      "count": 1,
+      "git_sha": "605d86c1c5b5d1e9469ffdbd1aa1b4e15c3c802c",
+      "git_sha_lf": "605d86c1c5b5d1e9469ffdbd1aa1b4e15c3c802c"
+    },
+    {
+      "version": "20261208035319",
+      "name": "seguranca_visualizador_somente_leitura",
+      "count": 1,
+      "git_sha": "9d33ecbceabc1654c5dabe6b1d5c99e1ffda69dd",
+      "git_sha_lf": "9d33ecbceabc1654c5dabe6b1d5c99e1ffda69dd"
+    },
+    {
+      "version": "20261208040055",
+      "name": "integridade_fazenda_relacoes_restantes",
+      "count": 1,
+      "git_sha": "2801c5ed95892de848f794c58eb773a3e22c97d2",
+      "git_sha_lf": "2801c5ed95892de848f794c58eb773a3e22c97d2"
+    },
+    {
+      "version": "20261208040216",
+      "name": "ia_rpc_esquema_privado",
+      "count": 1,
+      "git_sha": "167ec1f9a2e8843328e9a066eb55db6793cbb099",
+      "git_sha_lf": "167ec1f9a2e8843328e9a066eb55db6793cbb099"
+    },
+    {
+      "version": "20261208071942",
+      "name": "revisoes_destino_alimentacao",
+      "count": 1,
+      "git_sha": "23dfa83b552e5a34e20c720141b5a5d3de0c33c7",
+      "git_sha_lf": "23dfa83b552e5a34e20c720141b5a5d3de0c33c7"
+    },
+    {
+      "version": "20261211003555",
+      "name": "revogar_privilegios_administrativos_roles_aplicacao",
+      "count": 1,
+      "git_sha": "1ee9eeb4f15cab716a720219efbd320b6d9578c1",
+      "git_sha_lf": "1ee9eeb4f15cab716a720219efbd320b6d9578c1"
+    }
+  ],
+  "mappings": [
+    {
+      "file": "20260926133000_fotos_animais_privadas.sql",
+      "local_blob": "2f1f0251b5bfed53ec69c9f76e2542d2c458a04d",
+      "remote_version": "20260926124422",
+      "remote_name": "fotos_animais_privadas",
+      "result": "different_bytes"
+    },
+    {
+      "file": "20260926181500_gerenciamento_seguro_animais_lotes.sql",
+      "local_blob": "999925746e7c2fb23d2f2ef71d0a7eadf5baa605",
+      "remote_version": "20260926182033",
+      "remote_name": "gerenciamento_seguro_animais_lotes",
+      "result": "exact"
+    },
+    {
+      "file": "20260926190000_corte_pesagens_sanidade_saida.sql",
+      "local_blob": "95e36aed51da2711700cbc0f2307fbbf7108b8c7",
+      "remote_version": "20260926225810",
+      "remote_name": "corte_pesagens_sanidade_saida",
+      "result": "different_bytes"
+    },
+    {
+      "file": "20260926191500_saida_rls_escopo.sql",
+      "local_blob": "4c119f0b4adffbbbd70c3ae31523da3e710fb701",
+      "remote_version": "20260926230157",
+      "remote_name": "saida_rls_escopo",
+      "result": "exact"
+    },
+    {
+      "file": "20260927000000_reproducao_leite_crias.sql",
+      "local_blob": "b9de3b631c8c2520f54a8f4aace4fa488ce143b1",
+      "remote_version": "20260927031045",
+      "remote_name": "reproducao_leite_crias",
+      "result": "exact"
+    },
+    {
+      "file": "20260927003000_historico_partos_imutavel.sql",
+      "local_blob": "958f6b5204c57fb53474ee042b80f6bbf8e35b36",
+      "remote_version": "20260927031332",
+      "remote_name": "historico_partos_imutavel",
+      "result": "exact"
+    },
+    {
+      "file": "20260927030000_registrar_com_ia.sql",
+      "local_blob": "dae223b0414beb96aaa86e937f55f9739384d9ec",
+      "remote_version": "20260927041102",
+      "remote_name": "registrar_com_ia_confirmacao",
+      "result": "exact"
+    },
+    {
+      "file": "20260927031500_ia_reproducao_e_manejos.sql",
+      "local_blob": "e780030c6bf0aa9a860f31be772fd726ea6985d0",
+      "remote_version": "20260927041644",
+      "remote_name": "ia_reproducao_e_manejos",
+      "result": "exact"
+    },
+    {
+      "file": "20260927033000_ia_origem_voz_compatibilidade.sql",
+      "local_blob": "e95a1677251155994e08298867a9b61f4e89b85f",
+      "remote_version": "20260927051910",
+      "remote_name": "ia_origem_voz_compatibilidade",
+      "result": "different_bytes"
+    },
+    {
+      "file": "20261010224000_alertas_configuracoes.sql",
+      "local_blob": "5fa30a9306c4ba1f5c4ffbebb322d34beba8c720",
+      "remote_version": "20261010224353",
+      "remote_name": "alertas_configuracoes",
+      "result": "exact"
+    },
+    {
+      "file": "20261211003555_revogar_privilegios_administrativos_roles_aplicacao.sql",
+      "local_blob": "1ee9eeb4f15cab716a720219efbd320b6d9578c1",
+      "remote_version": "20261211003555",
+      "remote_name": "revogar_privilegios_administrativos_roles_aplicacao",
+      "result": "exact"
+    }
+  ],
+  "review": {
+    "fotos_animais_privadas": "Same visible DDL after line/comment formatting changes; three current owner-only storage policies present. Storage restore and byte integrity remain untested.",
+    "ia_origem_voz_compatibilidade": "Same visible check and comment after formatting; current check accepts texto/audio/foto/voz.",
+    "corte_pesagens_sanidade_saida": "Historical stored rule differs from local file: unqualified references and missing active status. Current saidas_corte_insercao policy has qualified IDs and active status. Later policy viewer_no_insert exists; current policy composition still requires review and isolated role tests."
+  },
+  "unmatched_remote_versions": [
+    "20260925151904",
+    "20260925151922",
+    "20260925205315",
+    "20260925205757",
+    "20260926121425",
+    "20261206153643",
+    "20261206155215",
+    "20261206155901",
+    "20261206160322",
+    "20261206160703",
+    "20261206161205",
+    "20261206161540",
+    "20261206161833",
+    "20261206161928",
+    "20261206163508",
+    "20261208004013",
+    "20261208013847",
+    "20261208014616",
+    "20261208030753",
+    "20261208030856",
+    "20261208031046",
+    "20261208031438",
+    "20261208031946",
+    "20261208032019",
+    "20261208032222",
+    "20261208032817",
+    "20261208033409",
+    "20261208035319",
+    "20261208040055",
+    "20261208040216",
+    "20261208071942"
+  ],
+  "limitations": [
+    "Historical byte correspondence is not proof that every migration can safely run again.",
+    "31 remote versions lack a direct local filename match; do not synthesize or replay historical migrations.",
+    "No migration repair, DDL, data changes, or deployment performed."
+  ]
+}
