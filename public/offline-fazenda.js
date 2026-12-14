@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),status=message=>{$('status').textContent=message;};
 const encoder=new TextEncoder(),decoder=new TextDecoder();let snapshot=null,busy=false,ready=false,generation=0,unlockedKey=null,vault=null,reviewId=null;
-const buttons=['download','unlock','lock','erase','save-weight','sync','review-close','review-cancel','save-milk','save-expense','milk-sync','expense-sync','save-feed','feed-sync','save-silage','silage-sync','save-note','note-add-item','note-save-items','note-cancel-items','note-qr-camera','note-qr-gallery','note-xml-save','note-xml-clear','note-sync'];
+const buttons=['download','unlock','lock','erase','save-weight','sync','review-close','review-cancel','save-milk','save-expense','milk-sync','expense-sync','save-feed','feed-sync','save-silage','silage-sync','save-note','note-add-item','note-save-items','note-cancel-items','note-qr-camera','note-qr-gallery','note-xml-file','note-xml-save','note-xml-clear','note-sync'];
 function connection(){$('connection').textContent=navigator.onLine?'Conexão detectada — dados locais podem estar desatualizados.':'Sem internet — consulta da última cópia.';$('download').disabled=busy||!ready||!navigator.onLine;$('sync').disabled=busy||!ready||!navigator.onLine||!snapshot||!(snapshot.drafts||[]).some(d=>!d.conflict&&Object.hasOwn(d,'lote_id'));$('milk-sync').disabled=busy||!ready||!navigator.onLine||!snapshot||!(snapshot.milkDrafts||[]).some(d=>!d.conflict);$('expense-sync').disabled=busy||!ready||!navigator.onLine||!snapshot||!(snapshot.expenseDrafts||[]).some(d=>!d.conflict);$('feed-sync').disabled=busy||!ready||!navigator.onLine||!snapshot||!(snapshot.feedDrafts||[]).some(d=>!d.conflict);$('silage-sync').disabled=busy||!ready||!navigator.onLine||!snapshot||!(snapshot.silageDrafts||[]).some(d=>!d.conflict);$('note-sync').disabled=busy||!ready||!navigator.onLine||!snapshot||!(snapshot.noteDrafts||[]).some(d=>noteReady(d,snapshot));}
 function database(){return new Promise((resolve,reject)=>{const req=indexedDB.open('fv-offline-v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('vault');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(new Error('Feche as outras abas.'));});}
 async function local(mode,action){const db=await database();try{return await new Promise((resolve,reject)=>{const tx=db.transaction('vault',mode),req=action(tx.objectStore('vault'));tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Transação interrompida.'));});}finally{db.close();}}
@@ -292,14 +292,14 @@ for(const kind of ['camera','gallery']){
 }
 // Imported XML is interpreted in memory with the shared parser, never uploaded or archived.
 let noteXmlPreview=null;
-function clearNoteXml(){
- noteXmlPreview=null;$('note-xml-file').value='';$('note-xml-preview').hidden=true;$('note-xml-summary').textContent='';$('note-xml-items').replaceChildren();$('note-xml-warnings').replaceChildren();$('note-xml-status').textContent='';$('note-xml-state').value='';$('note-xml-due').value='';$('note-xml-paid').value='';$('note-xml-confirm').checked=false;
+function clearNoteXml(preserveInput=false){
+ noteXmlPreview=null;if(!preserveInput)$('note-xml-file').value='';$('note-xml-preview').hidden=true;$('note-xml-summary').textContent='';$('note-xml-items').replaceChildren();$('note-xml-warnings').replaceChildren();$('note-xml-status').textContent='';$('note-xml-state').value='';$('note-xml-due').value='';$('note-xml-paid').value='';$('note-xml-confirm').checked=false;
 }
 $('note-xml-file').addEventListener('change',()=>{
- const file=$('note-xml-file').files?.[0];$('note-xml-file').value='';
- if(!file||!snapshot||busy)return;
+ const input=$('note-xml-file'),file=input.files?.[0];
+ if(!file||!snapshot||busy){input.value='';return;}
  void run(async()=>{
-  clearNoteXml();const g=generation;
+  clearNoteXml(true);const g=generation;
   try{
    if(file.size<50||file.size>2000000)throw Error('XML vazio ou maior que 2 MB.');
    if(typeof window.offlineFiscalXml?.parse!=='function')throw Error('Interpretador indisponível. Atualize a cópia com internet.');
@@ -316,6 +316,7 @@ $('note-xml-file').addEventListener('change',()=>{
    const eligible=d.items.reduce((s,i)=>s+i.netCents,0)===d.totalCents&&d.installments.length<=1&&(!d.installments.length||d.installments[0].valueCents===d.totalCents);
    $('note-xml-status').textContent=eligible?'Confira os dados e informe a situação de pagamento.':'Documento exige revisão manual de valores ou parcelas. Não será convertido automaticamente.';
   }catch(e){if(g===generation&&!document.hidden)$('note-xml-status').textContent=e instanceof Error?e.message:'Não foi possível interpretar o XML.';}
+  finally{input.value='';}
  });
 });
 $('note-xml-clear').addEventListener('click',()=>{if(!busy)clearNoteXml();});
