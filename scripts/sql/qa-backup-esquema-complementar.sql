@@ -50,6 +50,7 @@ create trigger validar_suplemento before insert or update on public.suplementos 
 do $$begin if current_database()<>'fazenda_mes_integrado_qa' or exists(select 1 from public.consumos_suplementacao where estornado_em is not null) then raise exception 'Fixture inválido';end if;end $$;
 alter table public.consumos_suplementacao drop column estornado_em;
 \ir prototipo-estorno-consumo-nao-aplicar.sql
+\ir prototipo-ajuste-inventario-estoque-nao-aplicar.sql
 -- Populate missing manufacturing tables through actual RPCs. Existing monthly
 -- financial history and feed inventory are untouched.
 insert into public.estoque(id,fazenda_id,nome,unidade,quantidade_atual,custo_medio) values
@@ -72,5 +73,8 @@ begin
  insert into public.consumos_suplementacao(id,fazenda_id,plano_id,data_consumo,quantidade_kg,cabecas,destino_custo_venda) values(c,f,'f1000000-0000-4000-8000-000000000004',d,5,10,'venda');
  perform public.estornar_consumo_suplemento(f,gen_random_uuid(),c,'Correção de consumo fictício');
  if (select quantidade_atual from public.estoque where id='f1000000-0000-4000-8000-000000000001')<>70 or (select quantidade_atual from public.estoque where id='f1000000-0000-4000-8000-000000000002')<>30 then raise exception 'Saldo complementar divergente';end if;
+ perform public.ajustar_inventario_estoque(f,'f1000000-0000-4000-8000-000000000008','f1000000-0000-4000-8000-000000000001',70,2,69,'Contagem física fictícia');
+ if public.ajustar_inventario_estoque(f,'f1000000-0000-4000-8000-000000000008','f1000000-0000-4000-8000-000000000001',70,2,69,'Contagem física fictícia')<>'f1000000-0000-4000-8000-000000000008'::uuid then raise exception 'Reenvio de ajuste divergente';end if;
+ if (select quantidade_atual from public.estoque where id='f1000000-0000-4000-8000-000000000001')<>69 then raise exception 'Saldo após ajuste divergente';end if;
 end $qa$;
 reset role;

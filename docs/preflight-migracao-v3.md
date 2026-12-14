@@ -19,3 +19,6 @@
 - Repetir preflight imediatamente antes de migração aprovada; divergência requer revisão, nunca limpeza automática. Zero ocorrências hoje não prova todas as invariantes.
 - Preservar versão anterior e backup recuperável; congelar escritas, validar RLS/ACL, recontar registros por tabela, confirmar versão das migrações, verificar plano de retorno. Rollback de Vercel não reverte SQL.
 - Não aplicar migrações, alterar configuração, criar projeto ou ativar flags com esta documentação. A recuperação de infraestrutura, publicação e autenticação real permanecem bloqueadas.
+
+## Cobertura do ajuste de inventário
+O candidato v2 ainda não foi publicado. Manifesto ampliado de 48 para 49 tabelas com ajustes_inventario_estoque; exige instalar seu DDL antes da exportação, após proteção de estoque. Versão v1 publicada permanece intacta. Arquivos experimentais v2 de 48 tabelas deixam de ser aceitos pelo verificador candidato, intencionalmente para evitar recuperação incompleta. Ensaio acrescenta ajuste 70→69 kg a R$2/kg, vinculado ao movimento sem despesa; testa replay e preservação dos registros após pg_restore. Nova CI pendente. A baseline de produção e ambiente Supabase isolado continuam bloqueios.

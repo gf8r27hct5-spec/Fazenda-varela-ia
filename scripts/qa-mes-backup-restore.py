@@ -43,7 +43,8 @@ assert len(before) >= 25
 assert before["offline_internal.notas_recibos"].startswith("1:")
 assert before["public.estornos_pagamento"].startswith("2:" if EXTENDED else "1:")
 if EXTENDED:
-    assert len(before) >= 57
+    assert len(before) >= 58
+    assert before['public.ajustes_inventario_estoque'].startswith('1:')
     assert before["public.pagamentos_transacao"].startswith("6:")
     assert before["public.estornos_fabricacao_racao"].startswith("1:")
     assert before["public.estornos_consumo_suplemento"].startswith("1:")
@@ -87,7 +88,7 @@ try:
     blocked = subprocess.run(["psql","-XqAt","-v","ON_ERROR_STOP=1","-d",TARGET,"-c",
         "set role authenticated; select * from offline_internal.notas_recibos;"],capture_output=True,text=True)
     assert blocked.returncode != 0 and "permission denied" in blocked.stderr
-    assert Decimal(sql(TARGET,"select sum(quantidade_atual) from public.estoque")) == Decimal(300 if EXTENDED else 200)
+    assert Decimal(sql(TARGET,"select sum(quantidade_atual) from public.estoque")) == Decimal(299 if EXTENDED else 200)
     if EXTENDED:
         def owner_call(db, expression, user=owner):
             # Commit the replay, then compare durable state. A rollback alone
@@ -97,8 +98,8 @@ try:
         recovered_export = json.loads(owner_call(TARGET, f"public.exportar_dados_fazenda_v2({farm})"))
         for field in ("formato", "fazenda", "dados", "contagens", "exclusoes"):
             assert source_export[field] == recovered_export[field], field
-        assert len(recovered_export["dados"]) == 48
-        assert sum(recovered_export["contagens"].values()) == 874
+        assert len(recovered_export["dados"]) == 49
+        assert sum(recovered_export["contagens"].values()) == 876
         assert json.loads(owner_call(TARGET, f"public.sincronizar_nota_offline({farm},{op},{payload}::jsonb)"))["reenvio"] is True
         for table, rpc, linked in (
             ("estornos_fabricacao_racao","estornar_fabricacao_racao","fabricacao_id"),
@@ -117,8 +118,12 @@ try:
             cents = int(Decimal(str(row["valor"])) * 100)
             args = ",".join(literal(row[k]) for k in ("fazenda_id","transacao_id","chave_requisicao"))
             assert owner_call(TARGET, f"public.registrar_parcela_gerencial({args},{cents},{cents},{literal(row['data_pagamento'])})") == row["id"]
+        adjustment = recovered_export["dados"]["ajustes_inventario_estoque"][0]
+        args = ",".join(literal(adjustment[k]) for k in ("fazenda_id","id","estoque_id"))
+        numeric = ",".join(str(Decimal(str(adjustment[k]))) for k in ("saldo_anterior","custo_unitario","saldo_contado"))
+        assert owner_call(TARGET, f"public.ajustar_inventario_estoque({args},{numeric},{literal(adjustment['motivo'])})") == adjustment["id"]
         assert signature(TARGET) == before, "committed replays changed recovered state"
-        print(f"EXTENDED_BACKUP_RESTORE_QA PASS {len(before)} tables, exact data and schema, 48-table logical export and committed idempotent fiscal/payment/manufacturing/consumption replays")
+        print(f"EXTENDED_BACKUP_RESTORE_QA PASS {len(before)} tables, exact data and schema, 49-table logical export and committed idempotent fiscal/payment/manufacturing/consumption/inventory replays")
     else:
         print(f"MONTH_BACKUP_RESTORE_QA PASS {len(before)} tables, exact data, DDL/ACL/RLS, private receipts and idempotent fiscal replay")
 finally:
