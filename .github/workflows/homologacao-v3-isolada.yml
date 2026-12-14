@@ -1,0 +1,50 @@
+name: Homologação V3 isolada
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qa-v3-isolated
+  cancel-in-progress: false
+jobs:
+  authenticated-read:
+    if: github.ref == 'refs/heads/v3-offline-first' && github.ref_protected && vars.QA_V3_AUTH_ENABLED == 'true'
+    environment: "Homologação V3"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      QA_V3_PROJECT_REF: ${{ vars.QA_V3_PROJECT_REF }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.QA_V3_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.QA_V3_PUBLISHABLE_KEY }}
+      QA_EMAIL: ${{ secrets.QA_V3_EMAIL }}
+      QA_PASSWORD: ${{ secrets.QA_V3_PASSWORD }}
+      QA_FARM_NAME: ${{ vars.QA_V3_FARM_NAME }}
+      QA_V3_FARM_SHA256: ${{ vars.QA_V3_FARM_SHA256 }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - name: Bloquear produção e verificar identidade da fazenda
+        run: node scripts/qa-v3-environment.mjs
+      - name: Instalar navegador isolado
+        run: |
+          mkdir -p "$RUNNER_TEMP/qa-browser"
+          printf '{"private":true}' > "$RUNNER_TEMP/qa-browser/package.json"
+          npm install --prefix "$RUNNER_TEMP/qa-browser" --no-save --package-lock=false playwright@1.56.1
+          "$RUNNER_TEMP/qa-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Compilar com recursos experimentais desligados
+        run: npm run build
+      - name: Iniciar somente aplicação local
+        run: |
+          npm run start -- --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/qa-next.log" 2>&1 &
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo "Servidor local indisponível"; exit 1
+      - name: Homologar interface autenticada somente leitura
+        env:
+          QA_BROWSER_PACKAGE_JSON: ${{ runner.temp }}/qa-browser/package.json
+        run: node scripts/homologacao-browser.mjs --authenticated

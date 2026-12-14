@@ -136,3 +136,6 @@ Consulta somente leitura de 13/12 confirma 36 tabelas públicas com RLS, sem pri
 
 ### Cobertura de ajuste físico de estoque
 Candidato v2 ainda inédito: adicionada a tabela ajustes_inventario_estoque ao SQL e manifesto TS (49 tabelas), validação, restauração relacional e física. Teste adicional registra ajuste 70→69 kg de milho, R$2/kg, sem transação financeira; confirma reenvio idêntico antes/depois da restauração. Esperado 876 linhas no exportador e 58 tabelas físicas, sujeito à CI. Ajuste preserva custo médio e vínculo ao movimento. Verificador rejeita antigo formato experimental de 48 tabelas; v1 permanece inalterado. Corrigido tratamento de caminho do CLI com pathToFileURL. Sem DDL ou ativação de flags em produção. Baseline e ambiente de homologação continuam pendentes.
+
+### Backup ampliado aprovado e gate autenticado
+49196954545 ambos os jobs aprovados; 49 tabelas lógicas, 876 linhas, 100 FKs, recuperação física 58 tabelas incluindo reenvio de inventário. Workflow manual específico V3 preparado com bloqueio de produção e identidade exata de fazenda sintética. Não executado: projeto isolado, branch protegida e ambiente/secrets precisam ser configurados. Regressão sem credenciais incluída na CI. Sem alteração real.

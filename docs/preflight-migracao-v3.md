@@ -22,3 +22,5 @@
 
 ## Cobertura do ajuste de inventário
 O candidato v2 ainda não foi publicado. Manifesto ampliado de 48 para 49 tabelas com ajustes_inventario_estoque; exige instalar seu DDL antes da exportação, após proteção de estoque. Versão v1 publicada permanece intacta. Arquivos experimentais v2 de 48 tabelas deixam de ser aceitos pelo verificador candidato, intencionalmente para evitar recuperação incompleta. Ensaio acrescenta ajuste 70→69 kg a R$2/kg, vinculado ao movimento sem despesa; testa replay e preservação dos registros após pg_restore. Nova CI pendente. A baseline de produção e ambiente Supabase isolado continuam bloqueios.
+
+CI 49196954545 aprovada para 49 tabelas e 58 físicas. Gate autenticado preparado em docs/homologacao-v3-isolada.md; não executado, requer ambiente separado.

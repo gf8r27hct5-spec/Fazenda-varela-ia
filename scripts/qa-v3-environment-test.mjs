@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {validateEnvironment,verifyIdentity} from './qa-v3-environment.mjs';
+const ref='abcdefghijklmnopqrst',farm='10000000-0000-4000-8000-000000000001',owner='qa-owner';
+const env={QA_V3_PROJECT_REF:ref,NEXT_PUBLIC_SUPABASE_URL:'https://'+ref+'.supabase.co',NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',QA_FARM_NAME:'Fazenda teste V3',QA_V3_FARM_SHA256:createHash('sha256').update(farm).digest('hex'),QA_EMAIL:'qa@example.invalid',QA_PASSWORD:'synthetic'};
+assert.equal(validateEnvironment(env).url,env.NEXT_PUBLIC_SUPABASE_URL);
+for(const change of [{QA_V3_PROJECT_REF:'fdpccfgpwnfshdskapwi',NEXT_PUBLIC_SUPABASE_URL:'https://fdpccfgpwnfshdskapwi.supabase.co'},{NEXT_PUBLIC_SUPABASE_URL:''},{NEXT_PUBLIC_SUPABASE_URL:'https://fdpccfgpwnfshdskapwi.supabase.co'},{NEXT_PUBLIC_SUPABASE_URL:env.NEXT_PUBLIC_SUPABASE_URL+'/other'},{NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'sb_secret_test'},{QA_FARM_NAME:'Fazenda Varela'},{QA_V3_FARM_SHA256:''},{QA_PASSWORD:''}])assert.throws(()=>validateEnvironment({...env,...change}));
+const good={id:farm,nome:env.QA_FARM_NAME,proprietario_id:owner};
+let signedOut=0;
+const client=(rows,session=owner)=>()=>({auth:{signInWithPassword:async()=>({data:{user:{id:owner}}}),getUser:async()=>({data:{user:{id:session}}}),signOut:async()=>{signedOut++;}},from:()=>({select:()=>({limit:async()=>({data:rows,error:null})})})});
+await verifyIdentity(env,client([good]));
+for(const rows of [[],[good,good],[{...good,nome:'Outra fazenda'}],[{...good,id:'other'}],[{...good,proprietario_id:'other'}]])await assert.rejects(()=>verifyIdentity(env,client(rows)));
+await assert.rejects(()=>verifyIdentity(env,client([good],'wrong')));
+assert.equal(signedOut,7);
+console.log('V3_AUTH_PREFLIGHT_QA PASS production/default/secret-key/foreign-farm/multiple-farm/session mismatch blocked');
