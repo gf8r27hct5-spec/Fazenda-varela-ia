@@ -148,8 +148,8 @@ insert into public.estoque(id,fazenda_id,nome,unidade,quantidade_atual,custo_med
 insert into public.lotes(id,fazenda_id,nome) values('f1000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','Lote QA');
 insert into public.suplementos(id,fazenda_id,nome,estrategia,estacao,unidade_dose,dose,peso_saco,estoque_id) values
  ('f1000000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000001','Concentrado QA','concentrado','ambas','pct',0.5,50,'f1000000-0000-4000-8000-000000000002');
-insert into public.planos_suplementacao(id,fazenda_id,lote_id,suplemento_id,inicio,dias,cabecas,produto_snapshot) values
- ('f1000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000003','f1000000-0000-4000-8000-000000000010',(now() at time zone 'America/Belem')::date,30,10,'{"estoque_id":"f1000000-0000-4000-8000-000000000002"}');
+insert into public.planos_suplementacao(id,fazenda_id,lote_id,suplemento_id,inicio,dias,cabecas,peso_referencia,produto_snapshot) values
+ ('f1000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000003','f1000000-0000-4000-8000-000000000010',(now() at time zone 'America/Belem')::date,30,10,350,'{"estoque_id":"f1000000-0000-4000-8000-000000000002"}');
 create temp table before_inventory as select id,to_jsonb(e) as row from public.estoque e;
 create temp table before_plans as select id,to_jsonb(p) as row from public.planos_suplementacao p;
 \ir prototipo-central-fiscal-nao-aplicar.sql
@@ -201,3 +201,59 @@ do $$begin
 end $$;
 rollback;
 \echo V3_BASELINE_STOCK_QA PASS coordinated manufacturing, costs, feed reversal, inventory adjustment and isolation
+
+
+-- Fourth rehearsal: offline pesagem and milk against captured application DDL.
+begin;
+do $$begin
+ if current_database()<>'fazenda_baseline_v3_qa' or (select count(*) from public.fazendas)<>0 then raise exception 'Banco vazio de QA obrigatório';end if;
+end $$;
+insert into auth.users(id) values('20000000-0000-4000-8000-000000000001'),('20000000-0000-4000-8000-000000000002');
+insert into public.fazendas(id,nome,proprietario_id) values
+ ('10000000-0000-4000-8000-000000000001','Fazenda QA A','20000000-0000-4000-8000-000000000001'),
+ ('10000000-0000-4000-8000-000000000002','Fazenda QA B','20000000-0000-4000-8000-000000000002');
+insert into public.animais(id,fazenda_id,identificacao,sistema,sexo,categoria,data_entrada,peso_atual,data_ultima_pesagem) values
+ ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','QA-OFFLINE','corte','femea','Vaca',current_date-60,350,current_date-2),
+ ('40000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','QA-EXTERNA','corte','femea','Vaca',current_date-60,400,current_date-2);
+insert into public.pesagens(id,fazenda_id,animal_id,data_pesagem,peso_kg) values
+ ('50000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001',current_date-2,350);
+insert into public.producao_leite(id,fazenda_id,data_producao,turno,litros,preco_litro) values
+ ('50000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001',current_date-3,'total_dia',80,2.50);
+create temp table before_offline_weigh as select id,to_jsonb(p) as row from public.pesagens p;
+create temp table before_offline_milk as select id,to_jsonb(p) as row from public.producao_leite p;
+\ir prototipo-sync-pesagem-offline-nao-aplicar.sql
+\ir prototipo-sync-leite-offline-nao-aplicar.sql
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
+do $offline$
+declare f uuid:='10000000-0000-4000-8000-000000000001';a uuid:='40000000-0000-4000-8000-000000000001';d date:=(now() at time zone 'America/Belem')::date-1;
+ w uuid:='60000000-0000-4000-8000-000000000001';m uuid:='60000000-0000-4000-8000-000000000002';r jsonb;
+begin
+ r:=public.sincronizar_pesagem_offline(f,w,a,null,d,360,null);
+ if r->>'status' is distinct from 'confirmado' or r->>'reenvio' is distinct from 'false' then raise exception 'Pesagem inicial divergente: %',r;end if;
+ r:=public.sincronizar_pesagem_offline(f,w,a,null,d,360,null);
+ if r->>'reenvio' is distinct from 'true' then raise exception 'Replay pesagem divergente: %',r;end if;
+ r:=public.sincronizar_pesagem_offline(f,w,a,null,d,361,null);
+ if r->>'status' is distinct from 'conflito' then raise exception 'Alteração de replay aceita';end if;
+ if (select count(*) from public.pesagens where id=w)<>1 then raise exception 'Pesagem duplicada';end if;
+ r:=public.sincronizar_leite_offline(f,m,d,85,2.50);
+ if r->>'status' is distinct from 'confirmado' then raise exception 'Leite inicial divergente: %',r;end if;
+ r:=public.sincronizar_leite_offline(f,m,d,85,2.50);
+ if r->>'reenvio' is distinct from 'true' then raise exception 'Replay leite divergente: %',r;end if;
+ r:=public.sincronizar_leite_offline(f,gen_random_uuid(),d,85,2.50);
+ if r->>'status' is distinct from 'conflito' then raise exception 'Leite duplicado aceito';end if;
+ if (select count(*) from public.producao_leite where data_producao=d)<>1 then raise exception 'Produção duplicada';end if;
+ begin perform 1 from private.pesagens_offline_recibos;raise exception 'Recibo privado exposto';exception when insufficient_privilege then null;end;
+ begin perform 1 from private.leite_offline_recibos;raise exception 'Recibo privado exposto';exception when insufficient_privilege then null;end;
+end $offline$;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
+do $$begin
+ if exists(select 1 from public.pesagens) or exists(select 1 from public.producao_leite) then raise exception 'Isolamento offline falhou';end if;
+ begin perform public.sincronizar_leite_offline('10000000-0000-4000-8000-000000000001',gen_random_uuid(),current_date-1,90,2.50);raise exception 'Sincronização externa permitida';exception when insufficient_privilege then null;end;
+end $$;
+reset role;
+do $$begin
+ if exists(select 1 from before_offline_weigh b left join public.pesagens p on p.id=b.id where b.row is distinct from to_jsonb(p)) or exists(select 1 from before_offline_milk b left join public.producao_leite p on p.id=b.id where b.row is distinct from to_jsonb(p)) then raise exception 'Histórico offline alterado';end if;
+end $$;
+rollback;
+\echo V3_BASELINE_OFFLINE_QA PASS weighing and milk, retry, conflicts, private receipts, legacy records and isolation
