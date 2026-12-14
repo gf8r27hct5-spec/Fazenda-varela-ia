@@ -25,3 +25,6 @@ A ordem candidata é fiscal/recebimento/conversões → receitas → fabricaçã
 
 ## Recuperação física ampliada
 49184942666 aprovado: 48 tabelas restauradas, 45 com dados, 874 registros e 98 FKs internas, sem vínculos externos excluídos, alteração órfã rejeitada. Novo ensaio mantém explicitamente apenas a fixture descartável ampliada após a recuperação lógica, faz pg_dump e pg_restore em banco novo, compara hashes de dados e DDL/ACL/RLS, e exportações v2 antes/depois. Reenvios idempotentes de nota, parcelas, estornos financeiros, fabricação e consumo são confirmados com COMMIT e comparação posterior dos dados, não apenas rollback. Teste não restaura projeto Supabase/Auth/storage reais; não representa plano de recuperação integral da infraestrutura. CI pendente. Nenhuma alteração em produção.
+
+## Recuperação ampliada aprovada
+49188088711: 57 tabelas físicas recuperadas com dados e esquema idênticos, replays confirmados com commit. Pré-migração de produção somente leitura aprovada nos indicadores pesquisados; veja docs/preflight-migracao-v3.md. A ausência de ambiente Supabase separado e baseline completa mantém a publicação bloqueada.
