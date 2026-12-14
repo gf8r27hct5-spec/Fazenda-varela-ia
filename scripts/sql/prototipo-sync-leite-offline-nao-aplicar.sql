@@ -8,7 +8,7 @@ create table private.leite_offline_recibos (
 );
 alter table private.leite_offline_recibos enable row level security;
 revoke all on private.leite_offline_recibos from public,anon,authenticated;
-create function public.sincronizar_leite_offline(p_fazenda uuid,p_operacao uuid,p_data date,p_litros numeric,p_preco numeric)
+create function private.sincronizar_leite_offline(p_fazenda uuid,p_operacao uuid,p_data date,p_litros numeric,p_preco numeric)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
  v_uid uuid:=auth.uid();
@@ -49,5 +49,11 @@ begin
  values(p_fazenda,p_operacao,v_uid,p_data,p_litros,p_preco);
  return jsonb_build_object('status','confirmado','id',p_operacao,'reenvio',false);
 end $$;
+revoke all on function private.sincronizar_leite_offline(uuid,uuid,date,numeric,numeric) from public,anon,authenticated;
+grant execute on function private.sincronizar_leite_offline(uuid,uuid,date,numeric,numeric) to authenticated;
+
+-- Keep elevated implementation in the non-exposed schema. Public RPC preserves contract.
+create function public.sincronizar_leite_offline(p_fazenda uuid,p_operacao uuid,p_data date,p_litros numeric,p_preco numeric)
+returns jsonb language sql security invoker set search_path='' as $$select private.sincronizar_leite_offline(p_fazenda,p_operacao,p_data,p_litros,p_preco)$$;
 revoke all on function public.sincronizar_leite_offline(uuid,uuid,date,numeric,numeric) from public,anon,authenticated;
 grant execute on function public.sincronizar_leite_offline(uuid,uuid,date,numeric,numeric) to authenticated;
