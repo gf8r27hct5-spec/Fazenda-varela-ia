@@ -56,6 +56,7 @@ begin
  if real_count<>48 or stubs<>0 then raise exception 'Manifesto incompleto';end if;
  raise notice 'LOGICAL_BACKUP_SQL_QA PASS 48 actual repository table definitions, zero stubs, exact rows including manufacture and consumption reversals, financial recovery with FKs';
 end $check$;
+\ir qa-restauracao-logica-48-tabelas.sql
 -- Missing table or permission must not produce a seemingly successful partial file.
 revoke select on public.estornos_pagamento from authenticated;
 set local role authenticated;

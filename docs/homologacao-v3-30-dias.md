@@ -124,3 +124,6 @@ Consulta somente leitura de 13/12 confirma 36 tabelas públicas com RLS, sem pri
 
 ### Ensaio das dependências de migração
 49171774553 aprovado no candidato de inventário. Novo ensaio remove 15 stubs do teste de exportação: usa SQL original de alertas, suplementos, histórico, revisões, receitas, fabricação, custeio, distribuição e estornos. Fabrica 20 kg, estorna; fabrica 30 kg, registra custeio e estorna consumo de 5 kg. Exportação exige 48 definições de tabelas sem stubs e inclui esses históricos; permanece rollback integral. Base mensal sintética; não é clone de produção nem migração definitiva. Nova CI pendente. Produção intacta.
+
+### Recuperação relacional das 48 tabelas
+49177564798: ambos os jobs aprovados; manifesto com 48 tabelas sem stubs, registros reais do cenário fictício, estornos e verificação de acesso. Novo teste de restauração lógica reconstrói cada tabela em pg_temp, compara JSON e contagens antes/depois, repõe FKs internas com ações e deferral do catálogo, testa rejeição de alteração de snapshot órfão e reporta vínculos externos excluídos. Identidade sintética da fazenda é fornecida separadamente. A base de QA não equivale a clone da produção; restauração de DDL/ACL/RLS, auth/storage e segredos ainda requer estratégia de infraestrutura. CI nova pendente. Sem alterações na produção.
