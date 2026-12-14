@@ -130,3 +130,74 @@ do $$begin
 end $$;
 rollback;
 \echo V3_BASELINE_HEALTH_QA PASS birth uniqueness, withdrawal boundaries, two-owner isolation, legacy history preserved
+
+
+-- Third rehearsal: coordinated fiscal, inventory, manufacture and feed migrations.
+begin;
+do $$begin
+ if current_database()<>'fazenda_baseline_v3_qa' or (select count(*) from public.fazendas)<>0 then raise exception 'Banco vazio de QA obrigatório';end if;
+end $$;
+insert into auth.users(id) values('20000000-0000-4000-8000-000000000001'),('20000000-0000-4000-8000-000000000002');
+insert into public.fazendas(id,nome,proprietario_id) values
+ ('10000000-0000-4000-8000-000000000001','Fazenda QA A','20000000-0000-4000-8000-000000000001'),
+ ('10000000-0000-4000-8000-000000000002','Fazenda QA B','20000000-0000-4000-8000-000000000002');
+insert into public.estoque(id,fazenda_id,nome,unidade,quantidade_atual,custo_medio) values
+ ('f1000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Milho QA','kg',100,2),
+ ('f1000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','Ração QA','kg',0,0),
+ ('f1000000-0000-4000-8000-000000000009','10000000-0000-4000-8000-000000000002','Estoque externo QA','kg',50,3);
+insert into public.lotes(id,fazenda_id,nome) values('f1000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','Lote QA');
+insert into public.suplementos(id,fazenda_id,nome,estrategia,estacao,unidade_dose,dose,peso_saco,estoque_id) values
+ ('f1000000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000001','Concentrado QA','concentrado','ambas','pct',0.5,50,'f1000000-0000-4000-8000-000000000002');
+insert into public.planos_suplementacao(id,fazenda_id,lote_id,suplemento_id,inicio,dias,cabecas,produto_snapshot) values
+ ('f1000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000003','f1000000-0000-4000-8000-000000000010',(now() at time zone 'America/Belem')::date,30,10,'{"estoque_id":"f1000000-0000-4000-8000-000000000002"}');
+create temp table before_inventory as select id,to_jsonb(e) as row from public.estoque e;
+create temp table before_plans as select id,to_jsonb(p) as row from public.planos_suplementacao p;
+\ir prototipo-central-fiscal-nao-aplicar.sql
+\ir prototipo-recebimento-fiscal-estoque-nao-aplicar.sql
+\ir prototipo-conversoes-embalagem-nao-aplicar.sql
+\ir prototipo-receitas-racao-nao-aplicar.sql
+\ir prototipo-fabricacao-racao-nao-aplicar.sql
+\ir prototipo-custeio-fabricacao-nao-aplicar.sql
+\ir prototipo-distribuicao-racao-nao-aplicar.sql
+\ir prototipo-protecao-estoque-nao-aplicar.sql
+\ir prototipo-estorno-fabricacao-nao-aplicar.sql
+\ir prototipo-estorno-consumo-nao-aplicar.sql
+\ir prototipo-ajuste-inventario-estoque-nao-aplicar.sql
+do $$begin
+ if exists(select 1 from before_inventory p left join public.estoque e on e.id=p.id where p.row is distinct from (to_jsonb(e)-'versao_integridade')) then raise exception 'Estoque legado alterado na migração';end if;
+ if exists(select 1 from before_plans p left join public.planos_suplementacao x on x.id=p.id where p.row is distinct from to_jsonb(x)) then raise exception 'Plano legado alterado';end if;
+end $$;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
+do $stock$
+declare f uuid:='10000000-0000-4000-8000-000000000001'; v uuid; d date:=(now() at time zone 'America/Belem')::date;
+ a uuid:='f1000000-0000-4000-8000-000000000005';b uuid:='f1000000-0000-4000-8000-000000000006';c uuid:='f1000000-0000-4000-8000-000000000007';
+ milho uuid:='f1000000-0000-4000-8000-000000000001';racao uuid:='f1000000-0000-4000-8000-000000000002';rev uuid:=gen_random_uuid();
+begin
+ v:=public.salvar_versao_receita_racao(f,null,'Receita QA',0,'Cadastro fictício','[{"estoque_id":"f1000000-0000-4000-8000-000000000001","quantidade_kg":100}]');
+ perform public.fabricar_racao(f,a,v,racao,20,20,d,'');
+ perform public.estornar_fabricacao_racao(f,gen_random_uuid(),a,'Correção de fabricação fictícia');
+ if not exists(select 1 from public.estoque where id=milho and quantidade_atual=100 and custo_medio=2) or not exists(select 1 from public.estoque where id=racao and quantidade_atual=0) then raise exception 'Estorno fabricação divergente';end if;
+ perform public.fabricar_racao(f,b,v,racao,30,30,d,'');
+ perform public.salvar_custeio_fabricacao(f,gen_random_uuid(),b,null,null,null,'[{"categoria":"energia","origem":"estimativa","valor":10,"descricao":"Energia fictícia"}]');
+ insert into public.consumos_suplementacao(id,fazenda_id,plano_id,data_consumo,quantidade_kg,cabecas,destino_custo_venda) values(c,f,'f1000000-0000-4000-8000-000000000004',d,5,10,'venda');
+ if not exists(select 1 from public.estoque where id=racao and quantidade_atual=25) or not exists(select 1 from public.consumos_suplementacao_validos where id=c and custo_total=10) then raise exception 'Consumo ou custo divergente';end if;
+ perform public.estornar_consumo_suplemento(f,rev,c,'Correção de consumo fictício');
+ if public.estornar_consumo_suplemento(f,rev,c,'Correção de consumo fictício') is distinct from rev then raise exception 'Replay estorno divergente';end if;
+ if exists(select 1 from public.consumos_suplementacao_validos where id=c) or not exists(select 1 from public.estoque where id=racao and quantidade_atual=30) then raise exception 'Saldo ou histórico de estorno divergente';end if;
+ perform public.ajustar_inventario_estoque(f,'f1000000-0000-4000-8000-000000000008',milho,70,2,69,'Contagem física fictícia');
+ if public.ajustar_inventario_estoque(f,'f1000000-0000-4000-8000-000000000008',milho,70,2,69,'Contagem física fictícia') is distinct from 'f1000000-0000-4000-8000-000000000008'::uuid then raise exception 'Replay inventário divergente';end if;
+ if not exists(select 1 from public.estoque where id=milho and quantidade_atual=69 and custo_medio=2) then raise exception 'Saldo de inventário divergente';end if;
+ begin update public.estoque set quantidade_atual=999 where id=milho;raise exception 'Alteração direta permitida';exception when insufficient_privilege then null;end;
+ if exists(select 1 from public.transacoes) then raise exception 'Movimentação gerou despesa duplicada';end if;
+end $stock$;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
+do $$begin
+ if exists(select 1 from public.fabricacoes_racao) or exists(select 1 from public.consumos_suplementacao) or exists(select 1 from public.ajustes_inventario_estoque) or (select count(*) from public.estoque)<>1 then raise exception 'Isolamento estoque falhou';end if;
+end $$;
+reset role;
+do $$begin
+ if exists(select 1 from before_inventory p left join public.estoque e on e.id=p.id where p.id='f1000000-0000-4000-8000-000000000009' and p.row is distinct from (to_jsonb(e)-'versao_integridade')) then raise exception 'Estoque externo alterado';end if;
+end $$;
+rollback;
+\echo V3_BASELINE_STOCK_QA PASS coordinated manufacturing, costs, feed reversal, inventory adjustment and isolation
