@@ -59,6 +59,22 @@ jobs:
           QA_BROWSER_PACKAGE_JSON: ${{ runner.temp }}/qa-browser/package.json
         run: node scripts/offline-herd-browser-test.mjs
 
+      - name: Homologar interface real compilada sem sessão em três resoluções
+        env:
+          QA_BROWSER_PACKAGE_JSON: ${{ runner.temp }}/qa-browser/package.json
+        run: |
+          set -eu
+          npm run start -- --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/qa-next-public.log" 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then break; fi
+            if ! kill -0 "$app_pid" 2>/dev/null; then echo "Aplicação local encerrou"; exit 1; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3000/ >/dev/null
+          node scripts/homologacao-browser.mjs
+
   offline-compatibility:
     name: Offline em navegador ${{ matrix.engine }} (${{ matrix.profile }})
     if: github.ref_name == 'v3-offline-first'
