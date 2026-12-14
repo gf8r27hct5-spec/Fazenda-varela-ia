@@ -24,3 +24,11 @@
 O candidato v2 ainda não foi publicado. Manifesto ampliado de 48 para 49 tabelas com ajustes_inventario_estoque; exige instalar seu DDL antes da exportação, após proteção de estoque. Versão v1 publicada permanece intacta. Arquivos experimentais v2 de 48 tabelas deixam de ser aceitos pelo verificador candidato, intencionalmente para evitar recuperação incompleta. Ensaio acrescenta ajuste 70→69 kg a R$2/kg, vinculado ao movimento sem despesa; testa replay e preservação dos registros após pg_restore. Nova CI pendente. A baseline de produção e ambiente Supabase isolado continuam bloqueios.
 
 CI 49196954545 aprovada para 49 tabelas e 58 físicas. Gate autenticado preparado em docs/homologacao-v3-isolada.md; não executado, requer ambiente separado.
+
+## Evidência atualizada — 14/12/2026
+
+A execução 49287064769, commit bcda2bbdc172b5d0e5f15307b87051ca291a0f73, foi aprovada nos três jobs. No catálogo capturado em PostgreSQL 17: 26 candidatos em conjunto, ACL/RLS verificadas, nenhuma função SECURITY DEFINER pública executável pelos papéis de aplicação, 61 tabelas restauradas com dados e DDL idênticos, duas exportações lógicas de 49 tabelas e seis reenvios offline confirmados com commit sem mudanças de dados. A fixture mensal independente também aprovou recuperação física de 58 tabelas.
+
+O manifesto scripts/sql/v3-candidate-manifest.json fixa a ordem e o hash Git de cada um dos 26 arquivos ensaiados. O verificador scripts/qa-v3-candidate-manifest.py bloqueia divergências de ordem ou conteúdo antes da homologação. Manifesto exclusivamente QA: não é autorização para aplicar em produção, não resolve reconciliação do histórico remoto e não substitui nova inspeção somente leitura.
+
+Ainda bloqueados: homologação Auth/Data API real em projeto isolado, IA foto/voz com provedor real, dispositivos físicos, recuperação de Auth/storage/configuração/segredos, reconciliação do histórico remoto, migração e publicação. Não utilizar produção como ambiente de ensaio. Nenhuma contratação de infraestrutura autorizada.
