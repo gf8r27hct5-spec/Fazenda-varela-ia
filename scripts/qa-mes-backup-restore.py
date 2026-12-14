@@ -4,10 +4,14 @@ import json
 import os
 import subprocess
 import tempfile
+import sys
+from decimal import Decimal
 from pathlib import Path
 
 SOURCE = "fazenda_mes_integrado_qa"
 TARGET = "fazenda_mes_restore_qa"
+assert sys.argv[1:] in ([], ["--extended"]), "invalid QA options"
+EXTENDED = sys.argv[1:] == ["--extended"]
 assert os.environ.get("PGHOST") == "127.0.0.1", "local service only"
 assert os.environ.get("PGUSER") == "postgres", "QA admin only"
 assert os.environ.get("PGPASSWORD") == "qa_local_only", "QA credentials only"
@@ -37,7 +41,12 @@ def schema_signature(db):
 before = signature(SOURCE)
 assert len(before) >= 25
 assert before["offline_internal.notas_recibos"].startswith("1:")
-assert before["public.estornos_pagamento"].startswith("1:")
+assert before["public.estornos_pagamento"].startswith("2:" if EXTENDED else "1:")
+if EXTENDED:
+    assert len(before) >= 57
+    assert before["public.pagamentos_transacao"].startswith("6:")
+    assert before["public.estornos_fabricacao_racao"].startswith("1:")
+    assert before["public.estornos_consumo_suplemento"].startswith("1:")
 assert before["private.leite_offline_recibos"].startswith("30:")
 # No --clean or drop of an existing target. Fail if target already exists.
 run("createdb", TARGET)
@@ -78,7 +87,39 @@ try:
     blocked = subprocess.run(["psql","-XqAt","-v","ON_ERROR_STOP=1","-d",TARGET,"-c",
         "set role authenticated; select * from offline_internal.notas_recibos;"],capture_output=True,text=True)
     assert blocked.returncode != 0 and "permission denied" in blocked.stderr
-    assert sql(TARGET,"select sum(quantidade_atual) from public.estoque") == "200.000"
-    print(f"MONTH_BACKUP_RESTORE_QA PASS {len(before)} tables, exact data, DDL/ACL/RLS, private receipts and idempotent fiscal replay")
+    assert Decimal(sql(TARGET,"select sum(quantidade_atual) from public.estoque")) == Decimal(300 if EXTENDED else 200)
+    if EXTENDED:
+        def owner_call(db, expression, user=owner):
+            # Commit the replay, then compare durable state. A rollback alone
+            # could conceal an unintended duplicate write.
+            return sql(db, f"begin; set local role authenticated; do $$ begin perform set_config('request.jwt.claim.sub',{user},true);end $$; select {expression}; commit;")
+        source_export = json.loads(owner_call(SOURCE, f"public.exportar_dados_fazenda_v2({farm})"))
+        recovered_export = json.loads(owner_call(TARGET, f"public.exportar_dados_fazenda_v2({farm})"))
+        for field in ("formato", "fazenda", "dados", "contagens", "exclusoes"):
+            assert source_export[field] == recovered_export[field], field
+        assert len(recovered_export["dados"]) == 48
+        assert sum(recovered_export["contagens"].values()) == 874
+        assert json.loads(owner_call(TARGET, f"public.sincronizar_nota_offline({farm},{op},{payload}::jsonb)"))["reenvio"] is True
+        for table, rpc, linked in (
+            ("estornos_fabricacao_racao","estornar_fabricacao_racao","fabricacao_id"),
+            ("estornos_consumo_suplemento","estornar_consumo_suplemento","consumo_id"),
+        ):
+            row = json.loads(sql(TARGET, f"select to_jsonb(e) from public.{table} e"))
+            args = ",".join(literal(row[k]) for k in ("fazenda_id","id",linked,"motivo"))
+            assert owner_call(TARGET, f"public.{rpc}({args})") == row["id"]
+        for row in recovered_export["dados"]["estornos_pagamento"]:
+            args = ",".join(literal(row[k]) for k in ("fazenda_id","pagamento_id","id","data_estorno","motivo"))
+            assert owner_call(TARGET, f"public.estornar_parcela_gerencial({args})") == row["id"]
+        reversed_ids = {row["pagamento_id"] for row in recovered_export["dados"]["estornos_pagamento"]}
+        for row in recovered_export["dados"]["pagamentos_transacao"]:
+            if row["id"] in reversed_ids:
+                continue
+            cents = int(Decimal(str(row["valor"])) * 100)
+            args = ",".join(literal(row[k]) for k in ("fazenda_id","transacao_id","chave_requisicao"))
+            assert owner_call(TARGET, f"public.registrar_parcela_gerencial({args},{cents},{cents},{literal(row['data_pagamento'])})") == row["id"]
+        assert signature(TARGET) == before, "committed replays changed recovered state"
+        print(f"EXTENDED_BACKUP_RESTORE_QA PASS {len(before)} tables, exact data and schema, 48-table logical export and committed idempotent fiscal/payment/manufacturing/consumption replays")
+    else:
+        print(f"MONTH_BACKUP_RESTORE_QA PASS {len(before)} tables, exact data, DDL/ACL/RLS, private receipts and idempotent fiscal replay")
 finally:
     run("dropdb", TARGET)

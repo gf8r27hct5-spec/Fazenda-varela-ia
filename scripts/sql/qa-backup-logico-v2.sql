@@ -76,5 +76,13 @@ do $$begin
  begin perform public.exportar_dados_fazenda_v2('10000000-0000-4000-8000-000000000001');raise exception 'Exportação anônima permitida';exception when insufficient_privilege then null;end;
 end $$;
 reset role;
+alter table public.qa_estornos_temporariamente_ausentes rename to estornos_pagamento;
+\if :{?qa_keep_extended_database}
+-- Explicit opt-in for the next physical restoration test of the synthetic database.
+-- Temporary tables disappear at session end. Keep the original table name and grant.
+commit;
+\echo LOGICAL_BACKUP_SECURITY_QA PASS missing table, missing grant, anonymous and foreign owner rejected; extended disposable fixture committed for recovery test
+\else
 rollback;
 \echo LOGICAL_BACKUP_SECURITY_QA PASS missing table, missing grant, anonymous and foreign owner rejected; all temporary changes rolled back
+\endif
