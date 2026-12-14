@@ -139,3 +139,6 @@ Candidato v2 ainda inédito: adicionada a tabela ajustes_inventario_estoque ao S
 
 ### Backup ampliado aprovado e gate autenticado
 49196954545 ambos os jobs aprovados; 49 tabelas lógicas, 876 linhas, 100 FKs, recuperação física 58 tabelas incluindo reenvio de inventário. Workflow manual específico V3 preparado com bloqueio de produção e identidade exata de fazenda sintética. Não executado: projeto isolado, branch protegida e ambiente/secrets precisam ser configurados. Regressão sem credenciais incluída na CI. Sem alteração real.
+
+### Reconstrução do catálogo publicado
+Captura somente leitura de 36 tabelas, funções de aplicação, constraints, índices, políticas, triggers e grants. Criada base de ensaio SQL sanitizada com bootstrap Auth sintético e proteção de nome de banco. CI nova pendente; não é backup de produção nem homologação das migrações. Ambiente Supabase separado e recuperação de Auth/storage permanecem pendentes.

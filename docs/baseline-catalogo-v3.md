@@ -1,0 +1,5 @@
+# Base de ensaio do catálogo V3
+
+Captura somente leitura de metadados do banco atual (36 tabelas públicas). {"tables":36,"functions":43,"constraints":305,"indexes":83,"policies":97,"triggers":22,"grants":411}. Não inclui registros, credenciais, identidades, objetos storage, histórico de migrações, funções de extensões ou event trigger da plataforma. Definições verificadas por filtro conservador de padrões de segredos/UUIDs/URLs; revisão humana adicional necessária. O bootstrap usa auth.users e auth.uid sintéticos, não Supabase Auth real. Permissões de aplicação são reproduzidas para anon/authenticated/service_role, sem contas administrativas da plataforma. Não é pg_dump de produção nem migração definitiva.
+
+CI passa a reconstruir a base de catálogo em banco local descartável separado e verifica contagens, RLS, acesso anônimo e funções privilegiadas. A captura permite a próxima etapa de ensaio dos protótipos no esquema real, mas ainda não valida as migrações, autenticação e storage. Proibido aplicar os arquivos na produção. Nenhuma infraestrutura adicional contratada.

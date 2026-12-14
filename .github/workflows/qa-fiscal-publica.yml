@@ -150,3 +150,10 @@ jobs:
           psql -v ON_ERROR_STOP=1 -v qa_keep_extended_database=1 -d fazenda_mes_integrado_qa -f scripts/sql/qa-backup-logico-v2.sql
           python3 scripts/qa-mes-backup-restore.py --extended
           dropdb fazenda_mes_integrado_qa
+      - name: Reproduzir catálogo atual em banco descartável
+        run: |
+          createdb fazenda_baseline_v3_qa
+          psql -v ON_ERROR_STOP=1 -d fazenda_baseline_v3_qa -f scripts/sql/qa-baseline-v3-bootstrap.sql
+          psql -v ON_ERROR_STOP=1 -d fazenda_baseline_v3_qa -f scripts/sql/qa-baseline-v3-catalogo.sql
+          psql -v ON_ERROR_STOP=1 -d fazenda_baseline_v3_qa -f scripts/sql/qa-baseline-v3-verificacao.sql
+          dropdb fazenda_baseline_v3_qa
