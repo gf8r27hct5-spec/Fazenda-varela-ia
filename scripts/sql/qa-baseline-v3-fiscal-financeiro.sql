@@ -333,6 +333,11 @@ begin
 end $security$;
 \echo V3_BASELINE_SECURITY_QA PASS migrated public RLS and privileges, no callable public SECURITY DEFINER, offline wrappers protected
 \echo V3_BASELINE_UNIFIED_QA PASS all candidate groups coexist, cross-module writes and 49-table export
+\if :{?qa_keep_unified_database}
+commit;
+\echo V3_BASELINE_UNIFIED_COMMIT QA fixture retained for physical restore only
+\quit
+\endif
 rollback;
 \echo V3_BASELINE_STOCK_QA PASS coordinated manufacturing, costs, feed reversal, inventory adjustment and isolation
 
