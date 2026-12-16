@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-html-link-for-pages -- integrated local-first route serves a standalone document; use full navigation, not RSC. */
 import {validConsumptionTable} from '@/lib/valid-consumptions';
 import Link from 'next/link';
 import {AppShell,Heading,Card,Stat} from '@/components/app-shell';
