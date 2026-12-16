@@ -712,7 +712,19 @@ window.addEventListener('online',async()=>{connection();if($('auto-sync').checke
 document.addEventListener('visibilitychange',()=>{if(document.hidden)lock();});
 window.addEventListener('pagehide',lock);
 connection();
-(async()=>{try{if(!navigator.serviceWorker||!crypto.subtle||!indexedDB)throw new Error('Sem suporte');// A controlled cached page must not depend on fetching the worker script again.
-const existing=await navigator.serviceWorker.getRegistration('/');
-const registration=existing?.active&&navigator.serviceWorker.controller?existing:await navigator.serviceWorker.register('/fv-offline-sw.js',{scope:'/'});
-await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Controle offline indisponível')),10000);navigator.serviceWorker.addEventListener('controllerchange',()=>{clearTimeout(timer);resolve();},{once:true});if(navigator.serviceWorker.controller){clearTimeout(timer);resolve();}});if(!registration.active)throw new Error('Worker inativo');ready=true;connection();status('Modo offline preparado. Baixe ou abra sua cópia local.');}catch{status('Este navegador não conseguiu preparar o modo offline.');}})();
+(async()=>{
+ let stage='recursos do navegador';
+ const bounded=(promise,ms)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Tempo de preparação excedido')),ms);Promise.resolve(promise).then(value=>{clearTimeout(timer);resolve(value);},error=>{clearTimeout(timer);reject(error);});});
+ try{
+  if(!navigator.serviceWorker||!crypto.subtle||!indexedDB)throw new Error('Sem suporte');
+  stage='registro do serviço offline';
+  const existing=await bounded(navigator.serviceWorker.getRegistration('/'),10000);
+  const registration=existing?.active&&navigator.serviceWorker.controller?existing:await bounded(navigator.serviceWorker.register('/fv-offline-sw.js',{scope:'/'}),15000);
+  stage='instalação dos arquivos offline';
+  await bounded(navigator.serviceWorker.ready,25000);
+  stage='controle desta página';
+  if(!navigator.serviceWorker.controller)await new Promise((resolve,reject)=>{const finish=()=>{clearTimeout(timer);navigator.serviceWorker.removeEventListener('controllerchange',finish);resolve();};const timer=setTimeout(()=>{navigator.serviceWorker.removeEventListener('controllerchange',finish);reject(new Error('Controle offline indisponível'));},10000);navigator.serviceWorker.addEventListener('controllerchange',finish);if(navigator.serviceWorker.controller)finish();});
+  if(!registration.active)throw new Error('Worker inativo');
+  ready=true;connection();status('Modo offline preparado. Baixe ou abra sua cópia local.');
+ }catch{connection();status('Não foi possível preparar o modo offline ('+stage+'). Confira a conexão, abra no Safari ou Chrome normal e recarregue a página. Não apague a cópia local.');}
+})();
