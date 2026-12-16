@@ -1,14 +1,16 @@
 'use strict';
 const $=id=>document.getElementById(id),status=message=>{$('status').textContent=message;};
+const integratedFeed=location.pathname==='/painel/consumo-suplementos'&&!new URLSearchParams(location.search).has('historico');
+if(integratedFeed){document.body.dataset.integratedFeed='true';$('page-title').textContent='Fazenda Varela IA · Alimentação';}
 const encoder=new TextEncoder(),decoder=new TextDecoder();let snapshot=null,busy=false,ready=false,generation=0,unlockedKey=null,vault=null,reviewId=null,trusted=false,autoRunning=false,autoTimer=null;
-const buttons=['download','unlock','lock','erase','save-weight','sync','review-close','review-cancel','save-milk','save-expense','milk-sync','expense-sync','save-feed','feed-sync','save-silage','silage-sync','save-note','note-add-item','note-save-items','note-cancel-items','note-qr-camera','note-qr-gallery','note-xml-file','note-xml-save','note-xml-clear','note-sync'];
+const buttons=['download','unlock','lock','erase','trust-device','untrust-device','save-weight','sync','review-close','review-cancel','save-milk','save-expense','milk-sync','expense-sync','save-feed','feed-sync','save-silage','silage-sync','save-note','note-add-item','note-save-items','note-cancel-items','note-qr-camera','note-qr-gallery','note-xml-file','note-xml-save','note-xml-clear','note-sync'];
 function connection(){$('connection').textContent=navigator.onLine?'Conexão detectada — dados locais podem estar desatualizados.':'Sem internet — consulta da última cópia.';$('download').disabled=busy||!ready||!navigator.onLine;$('sync').disabled=busy||!ready||!navigator.onLine||!snapshot||!(snapshot.drafts||[]).some(d=>!d.conflict&&Object.hasOwn(d,'lote_id'));$('milk-sync').disabled=busy||!ready||!navigator.onLine||!snapshot||!(snapshot.milkDrafts||[]).some(d=>!d.conflict);$('expense-sync').disabled=busy||!ready||!navigator.onLine||!snapshot||!(snapshot.expenseDrafts||[]).some(d=>!d.conflict);$('feed-sync').disabled=busy||!ready||!navigator.onLine||!snapshot||!(snapshot.feedDrafts||[]).some(d=>!d.conflict);$('silage-sync').disabled=busy||!ready||!navigator.onLine||!snapshot||!(snapshot.silageDrafts||[]).some(d=>!d.conflict);$('note-sync').disabled=busy||!ready||!navigator.onLine||!snapshot||!(snapshot.noteDrafts||[]).some(d=>noteReady(d,snapshot));}
 function database(){return new Promise((resolve,reject)=>{const req=indexedDB.open('fv-offline-v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('vault');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(new Error('Feche as outras abas.'));});}
 async function local(mode,action){const db=await database();try{return await new Promise((resolve,reject)=>{const tx=db.transaction('vault',mode),req=action(tx.objectStore('vault'));tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Transação interrompida.'));});}finally{db.close();}}
 const read=()=>local('readonly',s=>s.get('herd'));
 const readTrust=()=>local('readonly',s=>s.get('trusted-device'));
 const revokeTrust=()=>local('readwrite',s=>s.delete('trusted-device'));
-function trustControls(){if(!$('trusted-device'))return;$('trusted-device').hidden=!snapshot;$('trust-device').hidden=trusted;$('untrust-device').hidden=!trusted;}
+function trustControls(){if(!$('trusted-device'))return;$('trusted-device').hidden=!snapshot;$('trust-device').hidden=trusted;$('untrust-device').hidden=!trusted;document.body.dataset.trusted=String(trusted&&!!snapshot);}
 async function saveTrust(record,expected){
  const db=await database();try{await new Promise((resolve,reject)=>{
  const tx=db.transaction('vault','readwrite'),store=tx.objectStore('vault'),r=store.get('herd');
