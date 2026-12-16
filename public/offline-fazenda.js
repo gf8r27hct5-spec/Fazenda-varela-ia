@@ -9,7 +9,7 @@ function database(){return new Promise((resolve,reject)=>{const req=indexedDB.op
 async function local(mode,action){const db=await database();try{return await new Promise((resolve,reject)=>{const tx=db.transaction('vault',mode),req=action(tx.objectStore('vault'));tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Transação interrompida.'));});}finally{db.close();}}
 const read=()=>local('readonly',s=>s.get('herd'));
 const readTrust=()=>local('readonly',s=>s.get('trusted-device'));
-const revokeTrust=()=>local('readwrite',s=>s.delete('trusted-device'));
+async function revokeTrust(){await local('readwrite',s=>s.delete('trusted-device'));try{localStorage.setItem('fv-offline-trust-revoked',crypto.randomUUID());}catch{}}
 function trustControls(){if(!$('trusted-device'))return;$('trusted-device').hidden=!snapshot;$('trust-device').hidden=trusted;$('untrust-device').hidden=!trusted;document.body.dataset.trusted=String(trusted&&!!snapshot);}
 async function saveTrust(record,expected){
  const db=await database();try{await new Promise((resolve,reject)=>{
@@ -789,10 +789,10 @@ $('lock').addEventListener('click',()=>run(async()=>{await revokeTrust();lock();
 $('erase').addEventListener('click',()=>run(async()=>{const existing=await read();if(existing){if(!snapshot||!vault||!same(existing,vault)){status('Desbloqueie a cópia antes de apagá-la para conferir as pendências.');return;}if((snapshot.drafts||[]).length||(snapshot.milkDrafts||[]).length||(snapshot.expenseDrafts||[]).length||(snapshot.feedDrafts||[]).length||(snapshot.silageDrafts||[]).length||(snapshot.noteDrafts||[]).length){status('Existem registros pendentes. A exclusão está bloqueada para evitar perda de dados.');return;}}if(!confirm('Apagar a cópia e o histórico local deste aparelho? O banco na nuvem não será alterado.'))return;await erase(existing);lock();status('Cópia local apagada.');}));
 $('filter').addEventListener('input',render);
 window.addEventListener('online',async()=>{connection();if($('auto-sync').checked)await synchronize();if($('milk-auto-sync').checked)await synchronizeMilk();if($('expense-auto-sync').checked)await synchronizeExpense();if($('feed-auto-sync').checked)await synchronizeFeed();if($('silage-auto-sync').checked)await synchronizeSilage();});window.addEventListener('offline',connection);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(!trusted)lock();}else if(trusted){scheduleTrusted();}else{restoreTrusted().catch(()=>{});}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(!trusted)lock();}else if(trusted){readTrust().then(t=>{if(!snapshot||!t||t.owner!==snapshot.owner||t.farm!==snapshot.farm.id){lock();return;}if(navigator.onLine)refreshTrusted().catch(()=>{}).finally(scheduleTrusted);}).catch(()=>lock());}else{restoreTrusted().catch(()=>{});}});
 window.addEventListener('pagehide',lock);
 window.addEventListener('pageshow',()=>restoreTrusted().catch(()=>{}));
-window.addEventListener('online',()=>{if(trusted)scheduleTrusted();else restoreTrusted().catch(()=>{});});
+window.addEventListener('online',()=>{if(trusted){refreshTrusted().catch(()=>{}).finally(scheduleTrusted);}else restoreTrusted().catch(()=>{});});
 window.addEventListener('storage',e=>{if(e.key==='fv-offline-trust-revoked')lock();});
 setInterval(()=>autoSyncTrusted().catch(()=>{}),30000);
 connection();
