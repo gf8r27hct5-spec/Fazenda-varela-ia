@@ -12,3 +12,5 @@ select{width:100%;font:inherit;padding:12px;border:1px solid #809a8b;border-radi
 #inventory-filter{margin-bottom:8px}#inventory table{min-width:340px}#inventory-status{font-size:.95rem}
 
 .note-item{border:1px solid #d9dfd6;border-radius:8px;padding:12px;margin:12px 0;min-width:0}.note-item legend{font-weight:600}.note-item button{margin-top:10px}#note-item-total{font-weight:600}#note-drafts>li{margin:12px 0;overflow-wrap:anywhere}
+
+body[data-integrated-feed=true] main>section:not(#device-setup):not(#feed){display:none!important}body[data-integrated-feed=true][data-trusted=true] #device-setup>p:not(#status),body[data-integrated-feed=true][data-trusted=true] #device-setup>label,body[data-integrated-feed=true][data-trusted=true] #password,body[data-integrated-feed=true][data-trusted=true] #download,body[data-integrated-feed=true][data-trusted=true] #unlock{display:none}body[data-integrated-feed=true][data-trusted=true] #device-setup h2{font-size:1rem}body[data-integrated-feed=true] #save-feed{width:100%;font-weight:700}#trust-status{font-size:.9rem}#untrust-device{background:white;color:#064c38}
