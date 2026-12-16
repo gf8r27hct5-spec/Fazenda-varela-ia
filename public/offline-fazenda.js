@@ -788,7 +788,21 @@ $('untrust-device').addEventListener('click',()=>run(async()=>{await revokeTrust
 $('lock').addEventListener('click',()=>run(async()=>{await revokeTrust();lock();status('Cópia bloqueada.');}));
 $('erase').addEventListener('click',()=>run(async()=>{const existing=await read();if(existing){if(!snapshot||!vault||!same(existing,vault)){status('Desbloqueie a cópia antes de apagá-la para conferir as pendências.');return;}if((snapshot.drafts||[]).length||(snapshot.milkDrafts||[]).length||(snapshot.expenseDrafts||[]).length||(snapshot.feedDrafts||[]).length||(snapshot.silageDrafts||[]).length||(snapshot.noteDrafts||[]).length){status('Existem registros pendentes. A exclusão está bloqueada para evitar perda de dados.');return;}}if(!confirm('Apagar a cópia e o histórico local deste aparelho? O banco na nuvem não será alterado.'))return;await erase(existing);lock();status('Cópia local apagada.');}));
 $('filter').addEventListener('input',render);
-window.addEventListener('online',async()=>{connection();if($('auto-sync').checked)await synchronize();if($('milk-auto-sync').checked)await synchronizeMilk();if($('expense-auto-sync').checked)await synchronizeExpense();if($('feed-auto-sync').checked)await synchronizeFeed();if($('silage-auto-sync').checked)await synchronizeSilage();});window.addEventListener('offline',connection);
+let reconnectTimer=null;
+function scheduleLegacyReconnect(){
+ clearTimeout(reconnectTimer);
+ if(trusted||!snapshot||!navigator.onLine||document.hidden)return;
+ reconnectTimer=setTimeout(async()=>{
+  if(trusted||!snapshot||!navigator.onLine||document.hidden)return;
+  if(busy){scheduleLegacyReconnect();return;}
+  for(const [id,fn] of [['auto-sync',synchronize],['milk-auto-sync',synchronizeMilk],['expense-auto-sync',synchronizeExpense],['feed-auto-sync',synchronizeFeed],['silage-auto-sync',synchronizeSilage]]){
+   if(trusted||!snapshot||!navigator.onLine||document.hidden)break;
+   if($(id).checked)await fn();
+  }
+ },350);
+}
+window.addEventListener('online',()=>{connection();scheduleLegacyReconnect();});
+window.addEventListener('offline',()=>{clearTimeout(reconnectTimer);connection();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(!trusted)lock();}else if(trusted){readTrust().then(t=>{if(!snapshot||!t||t.owner!==snapshot.owner||t.farm!==snapshot.farm.id){lock();return;}if(navigator.onLine)refreshTrusted().catch(()=>{}).finally(scheduleTrusted);}).catch(()=>lock());}else{restoreTrusted().catch(()=>{});}});
 window.addEventListener('pagehide',lock);
 window.addEventListener('pageshow',()=>restoreTrusted().catch(()=>{}));
