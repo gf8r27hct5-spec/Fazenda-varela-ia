@@ -18,8 +18,12 @@ async function saveTrust(record,expected){
  tx.oncomplete=resolve;tx.onabort=()=>reject(Error('Cópia alterada'));tx.onerror=()=>reject(tx.error);
  });}finally{db.close();}
 }
+const localFields=['drafts','reviewed','milkDrafts','milkReviewed','expenseDrafts','expenseReviewed','feedDrafts','feedReviewed','silageDrafts','silageReviewed','noteDrafts','noteReviewed'];
+function withLocalRecords(remote,old){return {...remote,...Object.fromEntries(localFields.map(name=>[name,old?.[name]||[]]))};}
 async function identityOnline(){
- const r=await fetch('/api/offline/rebanho',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)});
+ let r;
+ try{r=await fetch('/api/offline/rebanho',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)});}
+ catch{return {unreachable:true};}
  if(r.status===401||r.status===403)return {denied:true};
  if(!r.ok)throw Error('Identidade indisponível');
  const data=await r.json();if(!valid(data))throw Error('Identidade inválida');return data;
@@ -31,14 +35,16 @@ async function restoreTrusted(){
   const g=generation,v=await read();
   if(!v||record.version!==1||record.key?.extractable!==false||record.key.algorithm?.name!=='AES-GCM'){await revokeTrust();return;}
   // Never display an old user's data when a reachable server rejects or changes the session.
+  let remote=null;
   if(navigator.onLine){
-   let remote;
    try{remote=await identityOnline();}catch{status('Entre online para validar este aparelho ou aguarde a conexão. A cópia permanece protegida.');return;}
-   if(remote.denied||remote.owner!==record.owner||remote.farm?.id!==record.farm){await revokeTrust();lock();status('Conta diferente ou sessão encerrada. A cópia permanece protegida.');return;}
+   if(!remote.unreachable&&(remote.denied||remote.owner!==record.owner||remote.farm?.id!==record.farm)){await revokeTrust();lock();status('Conta diferente ou sessão encerrada. A cópia permanece protegida.');return;}
   }
-  const data=await open(v,record.key),latest=await readTrust();
+  let data=await open(v,record.key),next=v;const latest=await readTrust();
   if(!valid(data)||data.owner!==record.owner||data.farm.id!==record.farm||latest?.id!==record.id||g!==generation||document.hidden)return;
-  trusted=true;show(data,record.key,v,g);status('Aparelho de confiança: cópia local aberta.');trustControls();
+  if(remote&&!remote.unreachable){data=withLocalRecords(remote,data);next=await seal(data,record.key,v.salt);await write(next,v);}
+  if(g!==generation||document.hidden||(await readTrust())?.id!==record.id)return;
+  trusted=true;show(data,record.key,next,g);status('Aparelho de confiança: cópia local aberta.');trustControls();
  });
 }
 async function autoSyncTrusted(){
@@ -48,10 +54,25 @@ async function autoSyncTrusted(){
   // A revoked key must not authorize further automatic work in another tab.
   const t=await readTrust();
   if(!t||t.owner!==snapshot.owner||t.farm!==snapshot.farm.id){lock();return;}
-  for(const fn of [synchronize,synchronizeMilk,synchronizeExpense,synchronizeFeed,synchronizeSilage]){
-   if(!trusted||document.hidden||!navigator.onLine)break;await fn();
+  const operations=[['drafts',synchronize],['milkDrafts',synchronizeMilk],['expenseDrafts',synchronizeExpense],['feedDrafts',synchronizeFeed],['silageDrafts',synchronizeSilage]];
+  let attempted=false;
+  for(const [name,fn] of operations){
+   if(!trusted||!snapshot||document.hidden||!navigator.onLine)break;
+   if((snapshot[name]||[]).some(d=>!d.conflict)){attempted=true;await fn();}
   }
+  if(attempted&&trusted&&snapshot&&!document.hidden&&navigator.onLine)await refreshTrusted();
  }finally{autoRunning=false;}
+}
+async function refreshTrusted(){
+ if(!trusted||!snapshot||!vault||!unlockedKey||busy||document.hidden)return;
+ await run(async()=>{
+  const g=generation,k=unlockedKey,previous=vault,old=snapshot;
+  let remote;try{remote=await identityOnline();}catch{return;}
+  if(remote.unreachable)return;
+  if(remote.denied||remote.owner!==old.owner||remote.farm?.id!==old.farm.id){await revokeTrust();lock();status('Entre novamente na conta correta. Pendências preservadas.');return;}
+  if(g!==generation||document.hidden)return;
+  const data=withLocalRecords(remote,old),next=await seal(data,k,previous.salt);await write(next,previous);show(data,k,next,g);
+ });
 }
 function scheduleTrusted(){if(!trusted||autoRunning)return;clearTimeout(autoTimer);autoTimer=setTimeout(()=>autoSyncTrusted().catch(()=>{}),500);}
 
