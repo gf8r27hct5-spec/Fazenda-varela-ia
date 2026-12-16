@@ -1,5 +1,5 @@
 /* Only the explicitly listed, public offline shell is cached. Never cache authenticated HTML, RSC, API, or mutations. */
-const CACHE='fv-offline-shell-v34';
+const CACHE='fv-offline-shell-v35';
 const SHELL=['/offline-fazenda.html','/offline-fazenda.js','/offline-fazenda.css','/icon.svg','/offline-jsqr.js','/offline-jsqr.LICENSE.txt','/offline-fiscal-xml.js','/offline-calculator-core.js','/offline-calculator-ui.js'];
 // A protected preview requires its same-origin access cookie even for static files.
 const expectedType=path=>path.endsWith('.js')?/^(application|text)\/javascript\b/i:path.endsWith('.html')?/^text\/html\b/i:path.endsWith('.css')?/^text\/css\b/i:path.endsWith('.svg')?/^image\/svg\+xml\b/i:/^text\/plain\b/i;
