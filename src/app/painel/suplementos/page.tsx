@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-html-link-for-pages -- integrated local-first route serves a standalone document; use full navigation, not RSC. */
 import Link from 'next/link';
 import {randomUUID} from 'node:crypto';
 import {AppShell,Heading,Card,Stat} from '@/components/app-shell';
